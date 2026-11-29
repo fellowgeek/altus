@@ -195,6 +195,22 @@
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   }
 
+  function sourceLanguage(extension, name = '') {
+    if (!window.Prism) return null;
+    const key = (extension || name.split('.').pop() || '').toLowerCase();
+    const aliases = {
+      h: 'c', hh: 'cpp', hpp: 'cpp', cc: 'cpp', cxx: 'cpp', hxx: 'cpp', mm: 'objectivec', m: 'objectivec',
+      kt: 'kotlin', kts: 'kotlin', rs: 'rust', cs: 'csharp', fs: 'fsharp', fsx: 'fsharp', ex: 'elixir', exs: 'elixir',
+      sh: 'bash', zsh: 'bash', ksh: 'bash', ps1: 'powershell', psm1: 'powershell', bat: 'batch', cmd: 'batch',
+      phtml: 'php', cjs: 'javascript', mjs: 'javascript', pyw: 'python', pyi: 'python', jsonc: 'json5',
+      vue: 'markup', svelte: 'markup', astro: 'markup', xaml: 'markup', csproj: 'markup',
+      tf: 'hcl', tfvars: 'hcl', containerfile: 'docker', makefile: 'makefile', mk: 'makefile',
+      yml: 'yaml', mdx: 'markdown', cfg: 'ini', env: 'properties', pm: 'perl', pl: 'perl'
+    };
+    const id = aliases[key] || key;
+    return Object.hasOwn(Prism.languages, id) && typeof Prism.languages[id] === 'object' ? id : null;
+  }
+
   function getFilePreviewType(mimeType, extension) {
     const ext = (extension || '').toLowerCase().replace(/^\./, '');
     const mime = (mimeType || '').toLowerCase();
@@ -881,10 +897,6 @@
       this.dom.brandLink?.addEventListener('click', (e) => {
         if (!this.state.user || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
-        clearTimeout(this.searchDebounceTimer);
-        this.state.searchQuery = '';
-        this.dom.headerSearchInput.value = '';
-        this.dom.searchClearBtn.classList.remove('visible');
         this.setNav('root');
         this.toggleMobileSidebar(false);
       });
@@ -895,7 +907,7 @@
       });
 
       this.dom.navMyCloud?.addEventListener('click', () => {
-        if (!this.state.librarySearch && this.state.activeNav === 'root' && Number(this.state.currentFolderId) === 0) {
+        if (!this.state.searchQuery && this.state.activeNav === 'root' && Number(this.state.currentFolderId) === 0) {
           if (window.innerWidth >= 1024) {
             this.toggleCloudTree();
           } else {
@@ -1293,6 +1305,12 @@
 
     async navigateToFolder(folderId = 0, updateHash = true) {
       this.exitLibrarySearch();
+      if (Number(folderId) === 0) {
+        clearTimeout(this.searchDebounceTimer);
+        this.state.searchQuery = '';
+        this.dom.headerSearchInput.value = '';
+        this.dom.searchClearBtn.classList.remove('visible');
+      }
       if (this.state.activeNav !== 'root') {
         this.state.activeNav = 'root';
       }
@@ -1704,7 +1722,7 @@
           btn.innerHTML = `<span>${escapeHtml(item.name)}</span>`;
         }
 
-        if (!isLast) {
+        if (!isLast || index === 0) {
           btn.addEventListener('click', () => this.navigateToFolder(item.id));
         }
 
@@ -3572,7 +3590,8 @@
     }
 
     renderPreviewItem(file) {
-      const type = getFilePreviewType(file.MIME_TYPE, file.EXTENSION);
+      let type = getFilePreviewType(file.MIME_TYPE, file.EXTENSION);
+      if (type === 'unsupported' && sourceLanguage(file.EXTENSION, file.NAME)) type = 'code';
       if (window.AltusMobile) {
         if (type === 'audio') return window.AltusMobile.audio('open', file);
         return window.AltusMobile.fileAction('preview', file);
@@ -4049,6 +4068,13 @@
         const html = window.AltusMarkdown ? window.AltusMarkdown.render(text) : `<pre>${escapeHtml(text)}</pre>`;
         container.innerHTML = `<div class="md-scroll" tabindex="0"><article class="md-body">${html}</article></div>`;
 
+        container.querySelectorAll('pre code[data-lang]').forEach(code => {
+          const language = sourceLanguage(code.dataset.lang);
+          if (language) {
+            code.className = 'language-' + language;
+            Prism.highlightElement(code, true);
+          }
+        });
         const words = (text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || []).length;
         const minutes = Math.max(1, Math.round(words / 230));
         this.dom.previewFooterInfo.textContent = `Markdown • ${words.toLocaleString()} words • ${minutes} min read • ${formatBytes(file.SIZE)}`;
@@ -4070,7 +4096,50 @@
         </div>
       `;
 
+      const language = sourceLanguage(file.EXTENSION, file.NAME);
+      if (language) {
+        const grid = container.querySelector('.code-lines');
+        const code = document.createElement('code');
+        code.className = 'language-' + language;
+        code.textContent = lines.join('\n');
+        Prism.highlightElement(code, true, () => {
+          if (grid.isConnected) this.applyHighlightedLines(code, grid);
+        });
+      }
+
       this.dom.previewFooterInfo.textContent = `${lines.length.toLocaleString()} lines • ${text.length.toLocaleString()} chars • UTF-8 • ${formatBytes(file.SIZE)}`;
+    }
+
+    // Tokenize the whole file so strings and comments can span numbered rows.
+    applyHighlightedLines(code, grid) {
+      const rows = grid.querySelectorAll('.code-lc');
+      const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+      let line = 0;
+      const fragment = document.createDocumentFragment();
+      const parents = new Map();
+
+      function lineParent(element) {
+        if (element === code) return fragment;
+        if (!parents.has(element)) {
+          const clone = element.cloneNode(false);
+          lineParent(element.parentElement).append(clone);
+          parents.set(element, clone);
+        }
+        return parents.get(element);
+      }
+
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        const parts = node.data.split('\n');
+        parts.forEach((part, index) => {
+          if (index > 0) {
+            rows[line++].replaceChildren(fragment);
+            parents.clear();
+          }
+          if (part) lineParent(node.parentElement).append(part);
+        });
+      }
+      rows[line].replaceChildren(fragment);
     }
 
     toggleCodeWrap() {

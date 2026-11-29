@@ -3465,6 +3465,14 @@ html, body {
   word-break: break-word;
 }
 
+.token.comment, .token.prolog, .token.doctype { color: var(--color-text-muted); font-style: italic; }
+.token.keyword, .token.atrule, .token.selector, .token.tag { color: var(--syntax-keyword); }
+.token.string, .token.attr-value, .token.char, .token.regex { color: var(--syntax-string); }
+.token.function, .token.class-name, .token.attr-name, .token.property { color: var(--syntax-name); }
+.token.number, .token.boolean, .token.constant, .token.variable { color: var(--syntax-value); }
+:root { --syntax-keyword: #72358d; --syntax-string: #23633d; --syntax-name: #2257a0; --syntax-value: #964412; }
+[data-theme="dark"] { --syntax-keyword: #dba5ef; --syntax-string: #8ed8a5; --syntax-name: #99c2fa; --syntax-value: #f1b885; }
+
 /* Legacy fallback selectors if referenced externally */
 .code-line-numbers {
   background-color: var(--color-bg-sidebar);

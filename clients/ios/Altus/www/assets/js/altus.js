@@ -756,10 +756,7 @@
       const searchPanel = document.getElementById('librarySearch');
       const toggleSearch = () => {
         const opening = searchPanel.hidden;
-        searchPanel.hidden = !opening;
-        searchToggle.setAttribute('aria-expanded', String(opening));
-        searchToggle.setAttribute('aria-label', opening ? 'Close search' : 'Search files and folders');
-        searchToggle.firstElementChild.textContent = opening ? 'close' : 'search';
+        this.setSearchPanelOpen(opening);
         if (opening) {
           this.dom.headerSearchInput.focus();
         } else {
@@ -859,10 +856,6 @@
 
       // Navigation Items
       const goHome = () => {
-        clearTimeout(this.searchDebounceTimer);
-        this.state.searchQuery = '';
-        this.dom.headerSearchInput.value = '';
-        this.dom.searchClearBtn.classList.remove('visible');
         this.setNav('root');
         this.toggleMobileSidebar(false);
       };
@@ -879,7 +872,7 @@
       });
 
       this.dom.navMyCloud?.addEventListener('click', () => {
-        if (!this.state.librarySearch && this.state.activeNav === 'root' && Number(this.state.currentFolderId) === 0) {
+        if (searchPanel.hidden && !this.state.searchQuery && this.state.activeNav === 'root' && Number(this.state.currentFolderId) === 0) {
           if (window.innerWidth >= 1024) {
             this.toggleCloudTree();
           } else {
@@ -1264,6 +1257,13 @@
 
     async navigateToFolder(folderId = 0, updateHash = true) {
       this.exitLibrarySearch();
+      if (Number(folderId) === 0) {
+        clearTimeout(this.searchDebounceTimer);
+        this.state.searchQuery = '';
+        this.dom.headerSearchInput.value = '';
+        this.dom.searchClearBtn.classList.remove('visible');
+        this.setSearchPanelOpen(false);
+      }
       if (this.state.activeNav !== 'root') {
         this.state.activeNav = 'root';
       }
@@ -1959,6 +1959,14 @@
         list = list.filter(f => f.NAME.toLowerCase().includes(query));
       }
       return this.sortFiles(list);
+    }
+
+    setSearchPanelOpen(open) {
+      document.getElementById('librarySearch').hidden = !open;
+      const toggle = document.getElementById('searchToggle');
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? 'Close search' : 'Search files and folders');
+      toggle.firstElementChild.textContent = open ? 'close' : 'search';
     }
 
     exitLibrarySearch(query = '') {

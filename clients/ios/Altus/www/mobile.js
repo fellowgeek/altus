@@ -90,7 +90,7 @@
     window.ALTUS_INITIAL_USER = profile;
     if (offline) window.AltusMobile.syncStatus('Offline · Favorites on this device');
     const script = document.createElement('script');
-    script.src = 'assets/js/altus.js?v=8';
+    script.src = 'assets/js/altus.js?v=9';
     script.onload = () => {
       window.AltusMobile.matchIcon(document.documentElement.dataset.accent || 'blue');
       call('transferInfo').then(info => updateResume(info.pending)).catch(() => {});
