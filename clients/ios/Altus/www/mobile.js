@@ -84,8 +84,10 @@
     window.ALTUS_INITIAL_USER = profile;
     if (offline) window.AltusMobile.syncStatus('Offline · Favorites on this device');
     const script = document.createElement('script');
-    script.src = 'assets/js/altus.js?v=5';
+    script.src = 'assets/js/altus.js?v=7';
     script.onload = () => {
+      window.AltusMobile.matchIcon(document.documentElement.dataset.accent || 'blue');
+      call('transferInfo').then(info => updateResume(info.pending)).catch(() => {});
       window.AltusMobile.openInbox().catch(error => window.Altus.showToast(error.message, 'error'));
       const change = document.createElement('button');
       change.type = 'button';
@@ -182,7 +184,57 @@
     }
   });
 
+  let downloadsPending = false;
+  function updateResume(pending) {
+    downloadsPending = pending;
+    document.getElementById('downloadOperations').hidden = !pending || !!offline;
+  }
+  document.getElementById('resumeDownloads').onclick = async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await call('retryFavorites');
+      window.Altus.showToast('Resuming favorite downloads', 'info');
+    } catch (error) { window.Altus.showToast(error.message, 'error'); }
+    finally { button.disabled = false; }
+  };
+
+  let logRequest = 0;
+  async function renderLogs() {
+    const request = ++logRequest;
+    const list = document.getElementById('transferLogEntries');
+    const status = document.getElementById('transferLogStatus');
+    const clear = document.getElementById('clearTransferLogs');
+    try {
+      const { logs } = await call('transferInfo');
+      if (request !== logRequest) return;
+      list.replaceChildren(...logs.map(entry => {
+        const row = document.createElement('li');
+        const title = document.createElement('strong');
+        title.textContent = entry.operation;
+        const time = document.createElement('time');
+        const date = new Date(entry.time * 1000);
+        time.dateTime = date.toISOString();
+        time.textContent = date.toLocaleString();
+        const detail = document.createElement('span');
+        detail.textContent = entry.message;
+        row.append(title, time, detail);
+        return row;
+      }));
+      status.textContent = logs.length ? '' : 'No transfer errors recorded.';
+      clear.hidden = !logs.length;
+    } catch (error) { status.textContent = error.message; }
+  }
+  document.getElementById('clearTransferLogs').onclick = async () => {
+    try { await call('clearLogs'); await renderLogs(); }
+    catch (error) { window.Altus.showToast(error.message, 'error'); }
+  };
+
   window.AltusMobile = {
+    renderLogs,
+    matchIcon(accent) {
+      call('matchIcon', { accent }).catch(error => window.Altus?.showToast(error.message, 'error'));
+    },
     refreshConnection: refreshQuietly,
     get offline() { return !!offline; },
     loadThumbnails(container) {
@@ -233,29 +285,16 @@
       dock.seek.value = state.position;
       dock.seek.style.setProperty('--range-progress', (100 * state.position / (state.duration || 1)) + '%');
     },
-    async showAvailability(container) {
-      const rows = [...container.querySelectorAll('[data-file-id]')];
-      if (!rows.length) return;
-      const states = await call('availability', { ids: rows.map(row => Number(row.dataset.fileId)) });
-      for (const row of rows) {
-        if (!row.isConnected) continue;
-        const title = row.querySelector('.file-thumb-wrap, .table-file-name-cell');
-        if (!title) continue;
-        let icon = title.querySelector('.offline-file-status');
-        const state = states[row.dataset.fileId];
-        if (!state) { icon?.remove(); continue; }
-        if (!icon) {
-          icon = document.createElement('span');
-          icon.className = 'material-symbols-outlined offline-file-status';
-          icon.setAttribute('role', 'img');
-          title.append(icon);
-        }
-        icon.textContent = state === 'Available offline' ? 'offline_pin' : 'downloading';
-        icon.title = state;
-        icon.setAttribute('aria-label', state);
-      }
+    async offlineStatus(id) {
+      const states = await call('availability', { ids: [Number(id)] });
+      return states[id] || 'Online only';
     },
-    syncStatus(text) {
+    scanDocument() {
+      call('scanDocument').catch(error => window.Altus.showToast(error.message, 'error'));
+    },
+    syncStatus(text, pending = downloadsPending) {
+      updateResume(pending);
+      if (document.querySelector('#settingsModal.visible #panelLogs.active')) renderLogs();
       let status = document.getElementById('mobileOfflineStatus');
       if (!status) {
         status = document.createElement('div');
@@ -264,13 +303,6 @@
         document.querySelector('.sidebar-footer').prepend(status);
       }
       status.textContent = text;
-      if (text.startsWith('Favorite download paused')) {
-        const retry = document.createElement('button');
-        retry.className = 'btn-secondary';
-        retry.textContent = 'Retry downloads';
-        retry.onclick = () => call('retryFavorites');
-        status.append(retry);
-      }
       let banner = document.getElementById('mobileOfflineBanner');
       if (!banner) {
         banner = document.createElement('div');
@@ -283,8 +315,7 @@
         const date = offline.lastScan ? new Date(offline.lastScan * 1000).toLocaleString() : '';
         banner.textContent = 'Offline · Showing downloaded Favorites' + (date ? ' · Last synced ' + date : '');
       }
-      const container = document.getElementById('filesContainer');
-      if (container) this.showAvailability(container).catch(() => {});
+      window.Altus?.refreshOpenFileInfo();
 
     },
     async fileAction(action, file) {

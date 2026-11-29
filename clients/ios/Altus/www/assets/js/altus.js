@@ -344,37 +344,6 @@
       return this.request('/api/v1/auth/me', { method: 'GET' });
     }
 
-    // User Settings & Security Endpoints (Task 7.1)
-    static updatePassword(currentPassword, newPassword) {
-      return this.request('/api/v1/user/password', {
-        method: 'POST',
-        body: JSON.stringify({
-          current_password: currentPassword,
-          new_password: newPassword
-        })
-      });
-    }
-
-    static setupTOTP() {
-      return this.request('/api/v1/user/totp/setup', {
-        method: 'POST'
-      });
-    }
-
-    static verifyTOTP(code) {
-      return this.request('/api/v1/user/totp/verify', {
-        method: 'POST',
-        body: JSON.stringify({ code })
-      });
-    }
-
-    static disableTOTP(password) {
-      return this.request('/api/v1/user/totp/disable', {
-        method: 'POST',
-        body: JSON.stringify({ password })
-      });
-    }
-
     // Folders Endpoints
     static getFolders(parentId = 0, sort = 'name_asc') {
       return this.request(`/api/v1/folders?parent_id=${encodeURIComponent(parentId)}&sort=${encodeURIComponent(sort)}`, { method: 'GET' });
@@ -494,10 +463,6 @@
       });
     }
 
-    // Disk-to-DB Quick Sync (Task 5.4)
-    static triggerSync() {
-      return this.request('/api/v1/sync', { method: 'POST' });
-    }
   }
 
   // =========================================================================
@@ -532,7 +497,6 @@
         searchQuery: '',
         activeNav: 'root',
         isLoading: false,
-        isSyncing: false,
         activeContextItem: null, // { type: 'folder' | 'file', data: ... }
         activeMoveItem: null,    // { type: 'folder' | 'file', data: ... }
         selectedTargetFolderId: 0,
@@ -602,9 +566,6 @@
       this.dom.viewGridBtn = document.getElementById('viewGridBtn');
       this.dom.viewListBtn = document.getElementById('viewListBtn');
       this.dom.sortSelect = document.getElementById('sortSelect');
-      this.dom.navQuickSync = document.getElementById('navQuickSync');
-      this.dom.syncStatusBadge = document.getElementById('syncStatusBadge');
-      this.dom.syncNavIcon = document.getElementById('syncNavIcon');
 
       // Containers
       this.dom.foldersSection = document.getElementById('foldersSection');
@@ -761,47 +722,16 @@
 
       // Account Settings Modal (Task 7.1)
       this.dom.settingsModal = document.getElementById('settingsModal');
-      this.dom.settingsAvatar = document.getElementById('settingsAvatar');
-      this.dom.settingsUsername = document.getElementById('settingsUsername');
-      this.dom.settingsEmail = document.getElementById('settingsEmail');
-      this.dom.settingsRoleBadge = document.getElementById('settingsRoleBadge');
-      this.dom.settings2faBadge = document.getElementById('settings2faBadge');
-
       this.dom.tabAppearanceBtn = document.getElementById('tabAppearanceBtn');
-      this.dom.tabSecurityBtn = document.getElementById('tabSecurityBtn');
-      this.dom.tabTotpBtn = document.getElementById('tabTotpBtn');
+      this.dom.tabLogsBtn = document.getElementById('tabLogsBtn');
       this.dom.panelAppearance = document.getElementById('panelAppearance');
-      this.dom.panelSecurity = document.getElementById('panelSecurity');
-      this.dom.panelTotp = document.getElementById('panelTotp');
+      this.dom.panelLogs = document.getElementById('panelLogs');
 
       this.dom.themeModeLightBtn = document.getElementById('themeModeLightBtn');
       this.dom.themeModeDarkBtn = document.getElementById('themeModeDarkBtn');
       this.dom.settingsAccentGrid = document.getElementById('settingsAccentGrid');
       this.dom.activeAccentNameBadge = document.getElementById('activeAccentNameBadge');
 
-      this.dom.passwordChangeForm = document.getElementById('passwordChangeForm');
-      this.dom.settingsCurrentPassword = document.getElementById('settingsCurrentPassword');
-      this.dom.settingsNewPassword = document.getElementById('settingsNewPassword');
-      this.dom.settingsConfirmPassword = document.getElementById('settingsConfirmPassword');
-      this.dom.passwordErrorAlert = document.getElementById('passwordErrorAlert');
-      this.dom.btnSubmitPassword = document.getElementById('btnSubmitPassword');
-
-      this.dom.totpDisabledView = document.getElementById('totpDisabledView');
-      this.dom.totpSetupView = document.getElementById('totpSetupView');
-      this.dom.totpEnabledView = document.getElementById('totpEnabledView');
-
-      this.dom.btnStartTotpSetup = document.getElementById('btnStartTotpSetup');
-      this.dom.totpQrContainer = document.getElementById('totpQrContainer');
-      this.dom.totpVerifyForm = document.getElementById('totpVerifyForm');
-      this.dom.totpVerifyCodeInput = document.getElementById('totpVerifyCodeInput');
-      this.dom.btnSubmitTotpVerify = document.getElementById('btnSubmitTotpVerify');
-      this.dom.btnCancelTotpSetup = document.getElementById('btnCancelTotpSetup');
-      this.dom.totpVerifyErrorAlert = document.getElementById('totpVerifyErrorAlert');
-
-      this.dom.totpDisableForm = document.getElementById('totpDisableForm');
-      this.dom.totpDisablePasswordInput = document.getElementById('totpDisablePasswordInput');
-      this.dom.btnSubmitTotpDisable = document.getElementById('btnSubmitTotpDisable');
-      this.dom.totpDisableErrorAlert = document.getElementById('totpDisableErrorAlert');
     }
 
     bindEvents() {
@@ -860,17 +790,34 @@
       });
 
       // Quick Sync Trigger (Task 5.4)
-      this.dom.navQuickSync?.addEventListener('click', () => this.runQuickSync());
 
       // + New Action Menu
-      this.dom.btnNewMenu?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.toggleDropdown(this.dom.newActionMenu);
+      const menu = this.dom.newActionMenu;
+      document.body.append(menu);
+      for (const button of [this.dom.btnNewMenu, this.dom.mobileFab]) {
+        button.addEventListener('click', event => {
+          event.stopPropagation();
+          this.toggleDropdown(menu);
+          if (!menu.classList.contains('visible')) return;
+          const rect = button.getBoundingClientRect();
+          const left = button === this.dom.mobileFab ? rect.right - menu.offsetWidth : rect.left;
+          menu.style.left = Math.max(8, Math.min(left, innerWidth - menu.offsetWidth - 8)) + 'px';
+          const top = rect.bottom + menu.offsetHeight + 8 <= innerHeight ? rect.bottom + 4 : rect.top - menu.offsetHeight - 4;
+          menu.style.top = Math.max(8, top) + 'px';
+          button.setAttribute('aria-expanded', 'true');
+          menu.querySelector('button').focus();
+        });
+      }
+      menu.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          [this.dom.btnNewMenu, this.dom.mobileFab].find(button => button.getAttribute('aria-expanded') === 'true')?.focus();
+          this.closeAllDropdowns();
+        }
       });
-
-      this.dom.mobileFab?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.openNewFolderModal();
+      window.addEventListener('resize', () => this.closeAllDropdowns());
+      document.getElementById('actionScanDocument').addEventListener('click', () => {
+        this.closeAllDropdowns();
+        window.AltusMobile.scanDocument();
       });
 
       this.dom.actionNewFolder?.addEventListener('click', () => {
@@ -950,8 +897,7 @@
 
       // Settings Tabs & Submissions (Task 7.1)
       this.dom.tabAppearanceBtn?.addEventListener('click', () => this.switchSettingsTab('appearance'));
-      this.dom.tabSecurityBtn?.addEventListener('click', () => this.switchSettingsTab('security'));
-      this.dom.tabTotpBtn?.addEventListener('click', () => this.switchSettingsTab('totp'));
+      this.dom.tabLogsBtn?.addEventListener('click', () => this.switchSettingsTab('logs'));
 
       this.dom.themeModeLightBtn?.addEventListener('click', () => {
         if (this.state.theme !== 'light') {
@@ -974,12 +920,6 @@
           }
         });
       });
-
-      this.dom.passwordChangeForm?.addEventListener('submit', (e) => this.handlePasswordChangeSubmit(e));
-      this.dom.btnStartTotpSetup?.addEventListener('click', () => this.startTotpSetup());
-      this.dom.btnCancelTotpSetup?.addEventListener('click', () => this.cancelTotpSetup());
-      this.dom.totpVerifyForm?.addEventListener('submit', (e) => this.handleTotpVerifySubmit(e));
-      this.dom.totpDisableForm?.addEventListener('submit', (e) => this.handleTotpDisableSubmit(e));
 
       // Modal Closers & Backdrop Dismissal
       document.querySelectorAll('[data-close-modal]').forEach(btn => {
@@ -1757,7 +1697,6 @@
       } else {
         this.renderFilesGridView(files, container);
       }
-      window.AltusMobile?.showAvailability(container).catch(() => {});
     }
 
     renderFilesGridView(files, container) {
@@ -2036,6 +1975,7 @@
         localStorage.setItem('altus_accent', accent);
       } catch (e) {}
       this.applyAccent(accent);
+      window.AltusMobile.matchIcon(accent);
       const label = ACCENT_PALETTES[accent] || 'Blue';
       this.showToast(`Accent color set to ${label}`, 'info');
     }
@@ -2113,32 +2053,6 @@
     // =======================================================================
     // 9. Operations & Modals (Tasks 5.2, 5.3, 5.4, 5.5, 5.6)
     // =======================================================================
-
-    // Quick Sync (Task 5.4)
-    async runQuickSync() {
-      if (this.state.isSyncing) return;
-      this.state.isSyncing = true;
-
-      this.dom.syncStatusBadge.textContent = 'Syncing...';
-      this.dom.syncNavIcon?.classList.add('spin-animation');
-
-      try {
-        const res = await AltusAPI.triggerSync();
-        const data = res?.data || {};
-
-        const msg = `Quick Sync complete: +${data.added_files || 0} files, updated ${data.updated_files || 0} in ${data.duration_ms || 0}ms`;
-        this.showToast(msg, 'success');
-
-        void this.refreshStorageUsage();
-        await this.fetchCurrentFolder();
-      } catch (err) {
-        this.showToast(err.message || 'Quick Sync failed', 'error');
-      } finally {
-        this.state.isSyncing = false;
-        this.dom.syncStatusBadge.textContent = 'Ready';
-        this.dom.syncNavIcon?.classList.remove('spin-animation');
-      }
-    }
 
     // New Folder Modal (Task 5.2)
     openNewFolderModal() {
@@ -2582,11 +2496,24 @@
 
       backdrop.classList.add('visible');
       sheet.classList.add('open');
+      if (type === 'file') this.refreshOpenFileInfo();
     }
 
     closeMobileActionSheet() {
       this.dom.mobileActionSheet?.classList.remove('open');
       this.dom.mobileSheetBackdrop?.classList.remove('visible');
+    }
+
+    async refreshOpenFileInfo() {
+      const active = this.state.activeContextItem;
+      if (active?.type !== 'file') return;
+      const sheet = this.dom.mobileActionSheet.classList.contains('open');
+      if (!sheet && !this.dom.fileContextMenu.classList.contains('visible')) return;
+      const target = sheet ? this.dom.sheetItemMeta : this.dom.fileContextMenu.querySelector('.file-info-meta');
+      try {
+        const status = await window.AltusMobile.offlineStatus(active.data.ID);
+        if (active === this.state.activeContextItem) target.textContent = this.fileInfo(active.data) + ' · ' + status;
+      } catch { /* File metadata remains available if the native status lookup fails. */ }
     }
 
     fileInfo(item) {
@@ -2643,6 +2570,7 @@
       }
       const triggerRect = event.currentTarget.getBoundingClientRect();
       menu.classList.add('visible');
+      if (type === 'file') this.refreshOpenFileInfo();
       const left = Math.min(triggerRect.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8);
       const top = Math.min(triggerRect.bottom + 4, window.innerHeight - menu.offsetHeight - 8);
       menu.style.left = `${Math.max(8, left) + window.scrollX}px`;
@@ -2658,6 +2586,8 @@
     }
 
     closeAllDropdowns() {
+      this.dom.mobileFab?.setAttribute('aria-expanded', 'false');
+      this.dom.btnNewMenu?.setAttribute('aria-expanded', 'false');
       document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('visible'));
     }
 
@@ -2774,53 +2704,7 @@
     // 11.5 Account Settings & Security Modal (Task 7.1)
     // =======================================================================
 
-    async openSettingsModal() {
-      if (!this.state.user) {
-        try {
-          const res = await AltusAPI.getProfile();
-          if (res?.data?.user) {
-            this.state.user = res.data.user;
-            this.updateUserUI(this.state.user);
-          } else {
-            this.showAuthOverlay();
-            return;
-          }
-        } catch (e) {
-          this.showAuthOverlay();
-          return;
-        }
-      }
-
-      const user = this.state.user;
-
-      // Populate user overview
-      if (this.dom.settingsAvatar) {
-        this.dom.settingsAvatar.textContent = getUserInitials(user);
-      }
-      if (this.dom.settingsUsername) {
-        this.dom.settingsUsername.textContent = user.name || user.username;
-      }
-      if (this.dom.settingsEmail) {
-        this.dom.settingsEmail.textContent = user.email || 'user@altus.cloud';
-      }
-      if (this.dom.settingsRoleBadge) {
-        const isSuper = user.permissions === 1;
-        this.dom.settingsRoleBadge.innerHTML = `
-          <span class="material-symbols-outlined icon-xs">${isSuper ? 'admin_panel_settings' : 'verified_user'}</span>
-          <span>${isSuper ? 'Administrator' : 'Cloud User'}</span>
-        `;
-      }
-      this.sync2FABadge();
-
-      // Reset password form
-      if (this.dom.passwordChangeForm) {
-        this.dom.passwordChangeForm.reset();
-      }
-      if (this.dom.passwordErrorAlert) {
-        this.dom.passwordErrorAlert.style.display = 'none';
-        this.dom.passwordErrorAlert.textContent = '';
-      }
-
+    openSettingsModal() {
       // Sync theme and accent controls
       this.applyTheme(this.state.theme);
       this.applyAccent(this.state.accent);
@@ -2828,36 +2712,14 @@
       // Open Appearance tab by default
       this.switchSettingsTab('appearance');
 
-      // Sync TOTP view based on user 2FA status
-      this.syncTotpViews();
-
       this.closeAllModals();
       this.dom.settingsModal?.classList.add('visible');
-    }
-
-    sync2FABadge() {
-      if (!this.dom.settings2faBadge) return;
-      const isEnabled = !!this.state.user?.totp_enabled;
-      if (isEnabled) {
-        this.dom.settings2faBadge.className = 'badge badge-success';
-        this.dom.settings2faBadge.innerHTML = `
-          <span class="material-symbols-outlined icon-xs">check_circle</span>
-          <span>2FA Enabled</span>
-        `;
-      } else {
-        this.dom.settings2faBadge.className = 'badge badge-neutral';
-        this.dom.settings2faBadge.innerHTML = `
-          <span class="material-symbols-outlined icon-xs">lock</span>
-          <span>2FA Disabled</span>
-        `;
-      }
     }
 
     switchSettingsTab(tabName) {
       const tabs = [
         { key: 'appearance', btn: this.dom.tabAppearanceBtn, panel: this.dom.panelAppearance },
-        { key: 'security', btn: this.dom.tabSecurityBtn, panel: this.dom.panelSecurity },
-        { key: 'totp', btn: this.dom.tabTotpBtn, panel: this.dom.panelTotp }
+        { key: 'logs', btn: this.dom.tabLogsBtn, panel: this.dom.panelLogs }
       ];
 
       tabs.forEach(({ key, btn, panel }) => {
@@ -2872,237 +2734,7 @@
         }
       });
 
-      if (tabName === 'totp') {
-        this.syncTotpViews();
-      }
-    }
-
-    syncTotpViews() {
-      const isEnabled = !!this.state.user?.totp_enabled;
-      if (this.dom.totpSetupView) this.dom.totpSetupView.style.display = 'none';
-
-      if (isEnabled) {
-        if (this.dom.totpDisabledView) this.dom.totpDisabledView.style.display = 'none';
-        if (this.dom.totpEnabledView) this.dom.totpEnabledView.style.display = 'block';
-        if (this.dom.totpDisableForm) this.dom.totpDisableForm.reset();
-        if (this.dom.totpDisableErrorAlert) this.dom.totpDisableErrorAlert.style.display = 'none';
-      } else {
-        if (this.dom.totpEnabledView) this.dom.totpEnabledView.style.display = 'none';
-        if (this.dom.totpDisabledView) this.dom.totpDisabledView.style.display = 'block';
-      }
-    }
-
-    async handlePasswordChangeSubmit(e) {
-      e.preventDefault();
-      const currentPassword = this.dom.settingsCurrentPassword?.value || '';
-      const newPassword = this.dom.settingsNewPassword?.value || '';
-      const confirmPassword = this.dom.settingsConfirmPassword?.value || '';
-
-      if (this.dom.passwordErrorAlert) {
-        this.dom.passwordErrorAlert.style.display = 'none';
-        this.dom.passwordErrorAlert.textContent = '';
-      }
-
-      if (newPassword.length < 6) {
-        this.showPasswordError('New password must be at least 6 characters long.');
-        return;
-      }
-
-      if (newPassword !== confirmPassword) {
-        this.showPasswordError('New passwords do not match. Please verify your entries.');
-        return;
-      }
-
-      const submitBtn = this.dom.btnSubmitPassword;
-      const originalText = submitBtn ? submitBtn.innerHTML : '';
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="material-symbols-outlined icon-sm rotating">progress_activity</span><span>Updating...</span>';
-      }
-
-      try {
-        await AltusAPI.updatePassword(currentPassword, newPassword);
-        this.dom.passwordChangeForm?.reset();
-        this.showToast('Password updated successfully.', 'success');
-        this.closeAllModals();
-      } catch (err) {
-        const errorMsg = err.message || 'Failed to update password.';
-        this.showPasswordError(errorMsg);
-        this.showToast(errorMsg, 'error');
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.innerHTML = originalText;
-        }
-      }
-    }
-
-    showPasswordError(msg) {
-      if (this.dom.passwordErrorAlert) {
-        this.dom.passwordErrorAlert.textContent = msg;
-        this.dom.passwordErrorAlert.style.display = 'block';
-      }
-    }
-
-    async startTotpSetup() {
-      const btn = this.dom.btnStartTotpSetup;
-      const originalText = btn ? btn.innerHTML : '';
-      if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = '<span class="material-symbols-outlined icon-sm rotating">progress_activity</span><span>Initializing 2FA...</span>';
-      }
-
-      try {
-        const res = await AltusAPI.setupTOTP();
-        const data = res?.data;
-        if (!data || !data.provisioning_uri) {
-          throw new Error('Invalid response from TOTP setup endpoint.');
-        }
-
-        // Render QR Code SVG
-        if (this.dom.totpQrContainer) {
-          if (typeof QRCode !== 'undefined') {
-            try {
-              const qr = new QRCode({
-                content: data.provisioning_uri,
-                width: 180,
-                height: 180,
-                padding: 2,
-                color: '#0f172a',
-                background: '#ffffff',
-                xmlDeclaration: false,
-                join: true
-              });
-              this.dom.totpQrContainer.innerHTML = qr.svg({ container: 'svg-viewbox' });
-              const svgEl = this.dom.totpQrContainer.querySelector('svg');
-              if (svgEl) {
-                svgEl.setAttribute('width', '180');
-                svgEl.setAttribute('height', '180');
-                svgEl.setAttribute('role', 'img');
-                svgEl.setAttribute('aria-label', 'Two-Factor Authentication QR Code');
-              }
-            } catch (qrErr) {
-              this.dom.totpQrContainer.innerHTML = `<p class="step-desc text-danger">Unable to generate QR code. Please try again.</p>`;
-            }
-          } else {
-            this.dom.totpQrContainer.innerHTML = `<p class="step-desc text-danger">QR code generator failed to load. Please refresh the page.</p>`;
-          }
-        }
-
-        // Switch to Setup view
-        if (this.dom.totpDisabledView) this.dom.totpDisabledView.style.display = 'none';
-        if (this.dom.totpEnabledView) this.dom.totpEnabledView.style.display = 'none';
-        if (this.dom.totpSetupView) this.dom.totpSetupView.style.display = 'block';
-
-        if (this.dom.totpVerifyForm) this.dom.totpVerifyForm.reset();
-        if (this.dom.totpVerifyErrorAlert) this.dom.totpVerifyErrorAlert.style.display = 'none';
-        setTimeout(() => this.dom.totpVerifyCodeInput?.focus(), 100);
-      } catch (err) {
-        this.showToast(err.message || 'Could not initiate 2FA setup.', 'error');
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.innerHTML = originalText;
-        }
-      }
-    }
-
-    cancelTotpSetup() {
-      this.syncTotpViews();
-    }
-
-    async handleTotpVerifySubmit(e) {
-      e.preventDefault();
-      const code = (this.dom.totpVerifyCodeInput?.value || '').trim();
-
-      if (this.dom.totpVerifyErrorAlert) {
-        this.dom.totpVerifyErrorAlert.style.display = 'none';
-        this.dom.totpVerifyErrorAlert.textContent = '';
-      }
-
-      if (code.length !== 6) {
-        if (this.dom.totpVerifyErrorAlert) {
-          this.dom.totpVerifyErrorAlert.textContent = 'Please enter a valid 6-digit verification code.';
-          this.dom.totpVerifyErrorAlert.style.display = 'block';
-        }
-        return;
-      }
-
-      const submitBtn = this.dom.btnSubmitTotpVerify;
-      const originalText = submitBtn ? submitBtn.innerHTML : '';
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="material-symbols-outlined icon-sm rotating">progress_activity</span><span>Verifying...</span>';
-      }
-
-      try {
-        await AltusAPI.verifyTOTP(code);
-        if (this.state.user) {
-          this.state.user.totp_enabled = true;
-        }
-        this.sync2FABadge();
-        this.syncTotpViews();
-        this.showToast('Two-factor authentication enabled successfully.', 'success');
-      } catch (err) {
-        const errorMsg = err.message || 'Invalid verification code. Please check your authenticator.';
-        if (this.dom.totpVerifyErrorAlert) {
-          this.dom.totpVerifyErrorAlert.textContent = errorMsg;
-          this.dom.totpVerifyErrorAlert.style.display = 'block';
-        }
-        this.showToast(errorMsg, 'error');
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.innerHTML = originalText;
-        }
-      }
-    }
-
-    async handleTotpDisableSubmit(e) {
-      e.preventDefault();
-      const password = this.dom.totpDisablePasswordInput?.value || '';
-
-      if (this.dom.totpDisableErrorAlert) {
-        this.dom.totpDisableErrorAlert.style.display = 'none';
-        this.dom.totpDisableErrorAlert.textContent = '';
-      }
-
-      if (!password) {
-        if (this.dom.totpDisableErrorAlert) {
-          this.dom.totpDisableErrorAlert.textContent = 'Password confirmation is required to disable 2FA.';
-          this.dom.totpDisableErrorAlert.style.display = 'block';
-        }
-        return;
-      }
-
-      const submitBtn = this.dom.btnSubmitTotpDisable;
-      const originalText = submitBtn ? submitBtn.innerHTML : '';
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="material-symbols-outlined icon-sm rotating">progress_activity</span><span>Disabling...</span>';
-      }
-
-      try {
-        await AltusAPI.disableTOTP(password);
-        if (this.state.user) {
-          this.state.user.totp_enabled = false;
-        }
-        this.sync2FABadge();
-        this.syncTotpViews();
-        this.showToast('Two-factor authentication disabled successfully.', 'success');
-      } catch (err) {
-        const errorMsg = err.message || 'Failed to disable 2FA. Verify your password.';
-        if (this.dom.totpDisableErrorAlert) {
-          this.dom.totpDisableErrorAlert.textContent = errorMsg;
-          this.dom.totpDisableErrorAlert.style.display = 'block';
-        }
-        this.showToast(errorMsg, 'error');
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.innerHTML = originalText;
-        }
-      }
+      if (tabName === 'logs') window.AltusMobile.renderLogs();
     }
 
     // =======================================================================

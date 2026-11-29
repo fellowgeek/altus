@@ -1,10 +1,12 @@
 import UIKit
 import Network
 import QuickLook
+import AVFoundation
+@preconcurrency import VisionKit
 import UniformTypeIdentifiers
 @preconcurrency import WebKit
 
-final class AltusController: MainViewController, QLPreviewControllerDataSource, QLPreviewControllerDelegate, UIDocumentPickerDelegate, UIDropInteractionDelegate {
+final class AltusController: MainViewController, QLPreviewControllerDataSource, QLPreviewControllerDelegate, UIDocumentPickerDelegate, UIDropInteractionDelegate, VNDocumentCameraViewControllerDelegate {
     private let network = NWPathMonitor()
     private var lastPath: NWPath.Status?
     private let playback = Playback()
@@ -14,6 +16,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
     override func viewDidLoad() {
         super.viewDidLoad()
         try? FileManager.default.removeItem(at: exports)
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.backgroundColor = .systemBackground
         webView.scrollView.backgroundColor = .systemBackground
         webView.addInteraction(UIDropInteraction(delegate: self))
@@ -40,7 +43,8 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
             self?.webView.callAsyncJavaScript("window.AltusMobile?.audioState(state)", arguments: ["state": state], in: nil, in: .page) { _ in }
         }
         client.onSync = { [weak self] status in
-            self?.webView.callAsyncJavaScript("window.AltusMobile?.syncStatus(status)", arguments: ["status": status], in: nil, in: .page) { _ in }
+            guard let self else { return }
+            self.webView.callAsyncJavaScript("window.AltusMobile?.syncStatus(status, pending)", arguments: ["status": status, "pending": client.library?.hasPendingDownloads ?? false], in: nil, in: .page) { _ in }
         }
     }
 
@@ -142,7 +146,32 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
         }
     }
 
-    private let client = AltusSession()
+    func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
+        controller.dismiss(animated: true)
+    }
+
+    func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
+        controller.dismiss(animated: true) { self.showScanError(error) }
+    }
+
+    private func showScanError(_ error: Error) {
+        webView.callAsyncJavaScript("window.Altus.showToast(message, 'error')", arguments: ["message": error.localizedDescription], in: nil, in: .page) { _ in }
+    }
+
+    func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+        controller.dismiss(animated: true) {
+            Task {
+                do {
+                    try await Task.detached(priority: .utility) {
+                        _ = try ScannedDocument.stage(pageCount: scan.pageCount) { scan.imageOfPage(at: $0) }
+                    }.value
+                    self.webView.evaluateJavaScript("void window.AltusMobile.openInbox()", completionHandler: nil)
+                } catch { self.showScanError(error) }
+            }
+        }
+    }
+
+    private let client = AltusSession.shared
 
     override func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let frame = message.frameInfo.request.url,
@@ -189,6 +218,22 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                     }
                 case "availability":
                     result = client.library?.availability(for: fields["ids"] as? [Int] ?? []) ?? [:]
+                case "transferInfo":
+                    result = ["logs": client.library?.transferLogs ?? [], "pending": client.library?.hasPendingDownloads ?? false]
+                case "clearLogs":
+                    client.library?.clearLogs()
+                    result = [:]
+                case "matchIcon":
+                    let accents = ["blue", "indigo", "violet", "rose", "orange", "amber", "emerald", "teal"]
+                    guard let accent = fields["accent"] as? String, accents.contains(accent) else {
+                        throw MobileError.message("Unknown accent color.")
+                    }
+                    let icon = accent == "blue" ? nil : accent.capitalized
+                    let app = UIApplication.shared
+                    if app.supportsAlternateIcons, app.alternateIconName != icon {
+                        try await app.setAlternateIconName(icon)
+                    }
+                    result = [:]
                 case "retryFavorites":
                     client.scheduleFavorites()
                     result = [:]
@@ -225,6 +270,18 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                         throw error
                     }
                     result = [:]
+                case "scanDocument":
+                    guard VNDocumentCameraViewController.isSupported else {
+                        throw MobileError.message("Document scanning requires a supported iPhone or iPad camera.")
+                    }
+                    guard await AVCaptureDevice.requestAccess(for: .video) else {
+                        throw MobileError.message("Allow camera access for Altus in Settings to scan documents.")
+                    }
+                    guard presentedViewController == nil else { throw MobileError.message("Close the open view first.") }
+                    let scanner = VNDocumentCameraViewController()
+                    scanner.delegate = self
+                    present(scanner, animated: true)
+                    result = [:]
                 case "pickFiles":
                     let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
                     picker.allowsMultipleSelection = true
@@ -252,7 +309,14 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                         }
                         uploads[item] = task
                         defer { uploads.removeValue(forKey: item) }
-                        try await task.value
+                        let library = client.library
+                        do { try await task.value }
+                        catch {
+                            if library === client.library, !task.isCancelled {
+                                library?.recordError("Upload · " + url.lastPathComponent, error.localizedDescription)
+                            }
+                            throw error
+                        }
                     }
                     try FileManager.default.removeItem(at: url.deletingLastPathComponent())
                     result = [:]
@@ -296,6 +360,10 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                 }
                 reply(id, result, "")
             } catch {
+                if ["export", "exportMany", "preview", "readText"].contains(parameters["action"] ?? ""),
+                   !(error is CancellationError) {
+                    client.library?.recordError("File download", error.localizedDescription)
+                }
                 reply(id, [:], error.localizedDescription)
             }
         }
@@ -333,5 +401,29 @@ private final class MediaPreviewNavigation: UINavigationController {
 
     override func setToolbarHidden(_ hidden: Bool, animated: Bool) {
         super.setToolbarHidden(false, animated: animated)
+    }
+}
+
+enum ScannedDocument {
+    @discardableResult static func stage(pageCount: Int, image: (Int) -> UIImage) throws -> String {
+        guard pageCount > 0 else { throw MobileError.message("No pages were scanned.") }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let pdf = UIGraphicsPDFRenderer(bounds: .zero)
+        try pdf.writePDF(to: url) { context in
+            for index in 0..<pageCount {
+                autoreleasepool {
+                    let page = image(index)
+                    let scale = 792 / max(page.size.width, page.size.height)
+                    let bounds = CGRect(x: 0, y: 0, width: page.size.width * scale, height: page.size.height * scale)
+                    context.beginPage(withBounds: bounds, pageInfo: [:])
+                    page.draw(in: bounds)
+                }
+            }
+        }
+        let date = DateFormatter()
+        date.locale = Locale(identifier: "en_US_POSIX")
+        date.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return try SharedInbox.stage(url, suggestedName: "Scan " + date.string(from: Date()) + ".pdf")
     }
 }

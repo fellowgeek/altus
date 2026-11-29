@@ -32,6 +32,7 @@ private final class RedirectPolicy: NSObject, URLSessionTaskDelegate {
 
 @MainActor
 final class AltusSession {
+    static let shared = AltusSession()
     private(set) var server = UserDefaults.standard.url(forKey: "altus.server")
     private(set) var library: OfflineLibrary?
     private(set) var profile: LibraryRow?
@@ -204,7 +205,7 @@ final class AltusSession {
     func api(_ payload: [String: Any]) async throws -> [String: Any] {
         guard let server, let path = payload["path"] as? String,
               let parts = URLComponents(string: path), parts.scheme == nil, parts.host == nil,
-              parts.path.range(of: #"^/api/v1/(auth/(me|csrfToken|login|verify|logout)|user/(password|totp/(setup|disable|verify))|files(/([0-9]+|storageUsage))?|folders(/[0-9]+)?|sync)$"#, options: .regularExpression) != nil,
+              parts.path.range(of: #"^/api/v1/(auth/(me|csrfToken|login|verify|logout)|files(/([0-9]+|storageUsage))?|folders(/[0-9]+)?)$"#, options: .regularExpression) != nil,
               var destination = URLComponents(url: server.appendingPathComponent(String(parts.path.dropFirst())), resolvingAgainstBaseURL: false) else {
             throw MobileError.message("Unsupported Altus request.")
         }
@@ -251,16 +252,16 @@ final class AltusSession {
             }
             profile = user
             try persist()
-            scheduleFavorites()
+            scheduleFavorites(accountRefresh: parts.path == "/api/v1/auth/me")
         } else if http.statusCode / 100 == 2, method != "GET", !logout, !parts.path.contains("/auth/") {
             scheduleFavorites()
         }
         return ["status": http.statusCode, "body": ["data": fields, "success": envelope["success"] ?? false, "errors": envelope["errors"] ?? []]]
     }
 
-    func scheduleFavorites() {
+    func scheduleFavorites(accountRefresh: Bool = false) {
         library?.notify = onSync
-        library?.schedule(using: self)
+        library?.schedule(using: self, accountRefresh: accountRefresh)
     }
 
     func list(_ path: String, key: String) async throws -> [LibraryRow] {

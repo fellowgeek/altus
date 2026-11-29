@@ -32,7 +32,6 @@
   background: var(--color-bg-subtle);
   font-size: var(--text-xs);
 }
-.offline-file-status { font-size: 1rem; color: var(--color-text-secondary); }
 .inbox-item progress { width: 25%; accent-color: var(--color-accent); }
 .inbox-item [hidden] { display: none; }
 
@@ -116,7 +115,6 @@
   background: none;
 }
 .file-menu-btn .material-symbols-outlined,
-.file-thumb-wrap .offline-file-status,
 .file-card > .favorite-mark {
   padding: var(--space-0-5);
   border-radius: var(--radius-full);
@@ -124,7 +122,6 @@
   font-size: 16px;
 }
 .file-card > .favorite-mark { pointer-events: none; position: absolute; top: var(--space-1); left: var(--space-1); z-index: 1; }
-.file-thumb-wrap .offline-file-status { position: absolute; bottom: var(--space-1); left: var(--space-1); }
 .files-list-table { width: 100%; table-layout: fixed; }
 .files-list-table :is(th, td):nth-child(2) { display: table-cell; }
 .files-list-table td { padding: 0 var(--space-2); height: var(--space-12); }
@@ -194,3 +191,30 @@
 .token.number, .token.boolean, .token.constant, .token.variable { color: var(--syntax-value); }
 :root { --syntax-keyword: #72358d; --syntax-string: #23633d; --syntax-name: #2257a0; --syntax-value: #964412; }
 [data-theme="dark"] { --syntax-keyword: #dba5ef; --syntax-string: #8ed8a5; --syntax-name: #99c2fa; --syntax-value: #f1b885; }
+
+#newActionMenu { position: fixed; z-index: 150; }
+#newActionMenu .dropdown-item { min-height: var(--space-12); }
+
+/* Carry the selected palette to the screen edges while keeping controls clear of system gestures. */
+body { background: var(--color-bg-sidebar); }
+.app-container {
+  margin-top: env(safe-area-inset-top);
+  height: calc(100dvh - env(safe-area-inset-top));
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+@media (max-width: 1023px) {
+  .app-sidebar {
+    padding-top: env(safe-area-inset-top);
+    padding-left: env(safe-area-inset-left);
+  }
+}
+.sidebar-footer { padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); }
+.app-content { padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); }
+.mobile-fab { bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); right: calc(var(--space-6) + env(safe-area-inset-right)); }
+.preview-header { padding-top: env(safe-area-inset-top); }
+#downloadOperations { margin-top: var(--space-3); }
+#resumeDownloads { width: 100%; }
+#clearTransferLogs[hidden], #downloadOperations[hidden] { display: none; }
+#transferLogEntries { list-style: none; padding: 0; margin: 0; }
+#transferLogEntries li { display: grid; gap: var(--space-1); padding-block: var(--space-3); border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+#transferLogEntries time, #transferLogStatus { color: var(--color-text-secondary); font-size: var(--text-sm); }

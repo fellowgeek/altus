@@ -28,15 +28,27 @@ final class FavoriteDownloads: NSObject, @preconcurrency URLSessionDownloadDeleg
         let config = URLSessionConfiguration.background(withIdentifier: Self.identifier)
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
-        config.httpMaximumConnectionsPerHost = 3
+        config.httpMaximumConnectionsPerHost = 2
         config.sessionSendsLaunchEvents = true
         return URLSession(configuration: config, delegate: self, delegateQueue: .main)
     }()
+    private var restoringQueue = false
+    private var eventsFinished = false
     private var systemCompletion: (() -> Void)?
 
     func reconnect(completion: @escaping () -> Void) {
         systemCompletion = completion
+        eventsFinished = false
+        let client = AltusSession.shared
         _ = session
+        guard let library = client.library, queues[library.name] == nil else { return }
+        restoringQueue = true
+        Task {
+            do { try await library.submitMissing(using: client) }
+            catch { library.notify?("Favorite download paused: " + error.localizedDescription) }
+            restoringQueue = false
+            finishBackgroundEventsIfReady()
+        }
     }
 
     private func item(for task: URLSessionTask) -> Item? {
@@ -44,22 +56,72 @@ final class FavoriteDownloads: NSObject, @preconcurrency URLSessionDownloadDeleg
         return try? JSONDecoder().decode(Item.self, from: Data(text.utf8))
     }
 
-    func replace(library: String, requests: [Item: URLRequest]) async throws {
-        var needed = requests
+    // Only the current batch is handed to the system. Large libraries keep lightweight
+    // descriptors in memory instead of thousands of live tasks and credential headers.
+    static let batchSize = 2
+    static let batchPause: TimeInterval = 10
+    @MainActor private final class Queue {
+        var pending: [Item] = []
+        var active: Set<Int> = []
+        var retries: [Item] = []
+        var retryCount: [Item: Int] = [:]
+        var notBefore = Date().addingTimeInterval(FavoriteDownloads.batchPause)
+        let request: (Item) throws -> URLRequest?
+
+        init(request: @escaping (Item) throws -> URLRequest?) {
+            self.request = request
+        }
+    }
+    private var queues: [String: Queue] = [:]
+
+    func replace(library: String, items: Set<Item>, request: @escaping (Item) throws -> URLRequest?) async throws {
+        let queue = Queue(request: request)
+        if let previous = queues[library] { queue.notBefore = previous.notBefore }
+        queues[library] = queue
         let tasks = await session.allTasks
         try Task.checkCancellation()
-        for task in tasks {
-            guard let item = item(for: task), item.library == library else { continue }
-            if needed.removeValue(forKey: item) == nil { task.cancel() }
+        guard queues[library] === queue else { return }
+        var pending = items
+        for task in tasks.sorted(by: { $0.taskIdentifier < $1.taskIdentifier }) {
+            guard let item = item(for: task), item.library == library,
+                  task.state != .completed && task.state != .canceling else { continue }
+            guard queue.active.count < Self.batchSize, pending.remove(item) != nil else {
+                task.cancel()
+                continue
+            }
+            queue.active.insert(task.taskIdentifier)
         }
-        for (item, request) in needed {
-            let task = session.downloadTask(with: request)
-            task.taskDescription = String(decoding: try JSONEncoder().encode(item), as: UTF8.self)
-            task.resume()
+        // Pop from the end in stable ID order, including across reconciliations.
+        queue.pending = pending.sorted { $0.id > $1.id }
+        submitBatch(queue)
+    }
+
+    private func submitBatch(_ queue: Queue) {
+        guard queue.active.isEmpty else { return }
+        if queue.pending.isEmpty && !queue.retries.isEmpty {
+            queue.pending = queue.retries.reversed()
+            queue.retries.removeAll(keepingCapacity: true)
+        }
+        while queue.active.count < Self.batchSize {
+            guard let item = queue.pending.popLast() else { break }
+            do {
+                guard let request = try queue.request(item) else { continue }
+                let description = String(decoding: try JSONEncoder().encode(item), as: UTF8.self)
+                let task = session.downloadTask(with: request)
+                task.taskDescription = description
+                task.priority = URLSessionTask.lowPriority
+                task.earliestBeginDate = queue.notBefore
+                queue.active.insert(task.taskIdentifier)
+                task.resume()
+            } catch {
+                notify(item, error: error)
+                return
+            }
         }
     }
 
     func cancel(library: String) {
+        queues.removeValue(forKey: library)
         Task {
             for task in await session.allTasks where item(for: task)?.library == library { task.cancel() }
         }
@@ -68,7 +130,11 @@ final class FavoriteDownloads: NSObject, @preconcurrency URLSessionDownloadDeleg
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let item = item(for: downloadTask) else { return }
         do {
-            guard let http = downloadTask.response as? HTTPURLResponse, http.statusCode == 200,
+            guard let http = downloadTask.response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            if [408, 429].contains(http.statusCode) || (500..<600).contains(http.statusCode) {
+                throw URLError(.resourceUnavailable)
+            }
+            guard http.statusCode == 200,
                   http.value(forHTTPHeaderField: "Content-Disposition")?.hasPrefix("attachment") == true,
                   try location.resourceValues(forKeys: [.fileSizeKey]).fileSize == item.size else {
                 throw MobileError.message("The server did not return the complete file.")
@@ -79,11 +145,29 @@ final class FavoriteDownloads: NSObject, @preconcurrency URLSessionDownloadDeleg
                 try FileManager.default.moveItem(at: location, to: destination)
             }
             notify(item)
-        } catch { notify(item, error: error) }
+        } catch { handleFailure(item, task: downloadTask, error: error) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        if let error, let item = item(for: task), (error as? URLError)?.code != .cancelled { notify(item, error: error) }
+        guard let item = item(for: task) else { return }
+        if let error, (error as? URLError)?.code != .cancelled { handleFailure(item, task: task, error: error) }
+        guard let queue = queues[item.library], queue.active.remove(task.taskIdentifier) != nil,
+              queue.active.isEmpty else { return }
+        queue.notBefore = Date().addingTimeInterval(Self.batchPause)
+        submitBatch(queue)
+    }
+
+    private func handleFailure(_ item: Item, task: URLSessionTask, error: Error) {
+        if let code = (error as? URLError)?.code,
+           [.networkConnectionLost, .notConnectedToInternet, .timedOut, .cannotConnectToHost,
+            .cannotFindHost, .dnsLookupFailed, .resourceUnavailable].contains(code),
+           let queue = queues[item.library], queue.active.contains(task.taskIdentifier),
+           queue.retryCount[item, default: 0] < 3 {
+            queue.retryCount[item, default: 0] += 1
+            queue.retries.append(item)
+        } else {
+            notify(item, error: error)
+        }
     }
 
     private func notify(_ item: Item, error: Error? = nil) {
@@ -91,6 +175,12 @@ final class FavoriteDownloads: NSObject, @preconcurrency URLSessionDownloadDeleg
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        eventsFinished = true
+        finishBackgroundEventsIfReady()
+    }
+
+    private func finishBackgroundEventsIfReady() {
+        guard eventsFinished && !restoringQueue else { return }
         let completion = systemCompletion
         systemCompletion = nil
         completion?()

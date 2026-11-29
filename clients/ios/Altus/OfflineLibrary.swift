@@ -11,8 +11,12 @@ final class OfflineLibrary {
     private var lastScan: TimeInterval = 0
     private var copies: [String: String] = [:]
     private var versions: [String: String] = [:]
+    private var items: [Int: FavoriteDownloads.Item] = [:]
+    private var available: Set<Int> = []
+    private var failed: Set<Int> = []
     private var worker: Task<Void, Never>?
     private var dirty = false
+    private var hasReconciled = false
     private var downloadObserver: NSObjectProtocol?
     var notify: ((String) -> Void)?
 
@@ -43,9 +47,23 @@ final class OfflineLibrary {
             copies = contents?["copies"] as? [String: String] ?? [:]
             versions = contents?["versions"] as? [String: String] ?? [:]
         }
-        try collectDownloads()
+        try indexCopies()
         observeDownloads()
     }
+
+    var hasPendingDownloads: Bool { available.count < items.count || scanFailed }
+    private var scanFailed = false
+    private var logKey: String { "transfer-log-" + name }
+    var transferLogs: [LibraryRow] { UserDefaults.standard.array(forKey: logKey) as? [LibraryRow] ?? [] }
+
+    func recordError(_ operation: String, _ message: String) {
+        var entries = Array(transferLogs.prefix(99))
+        entries.insert(["operation": operation, "message": String(message.prefix(500)),
+                        "time": Date().timeIntervalSince1970], at: 0)
+        UserDefaults.standard.set(entries, forKey: logKey)
+    }
+
+    func clearLogs() { UserDefaults.standard.removeObject(forKey: logKey) }
 
     var name: String { root.lastPathComponent }
     var snapshot: LibraryRow {
@@ -57,45 +75,46 @@ final class OfflineLibrary {
             MainActor.assumeIsolated {
                 guard let self, note.object as? String == self.name,
                       let id = note.userInfo?["id"] as? Int,
-                      let row = self.files.first(where: { Self.integer($0["ID"]) == id }),
-                      FavoriteDownloads.Item(library: self.name, row: row).version == note.userInfo?["version"] as? String else { return }
-                do {
-                    if let error = note.userInfo?["error"] as? String, !error.isEmpty { throw MobileError.message(error) }
-                    try self.collectDownloads()
-                    self.notify?(self.syncStatus)
-                } catch { self.notify?("Favorite download paused: " + error.localizedDescription) }
+                      let item = self.items[id], item.version == note.userInfo?["version"] as? String else { return }
+                if let error = note.userInfo?["error"] as? String, !error.isEmpty {
+                    self.recordError("Favorite download · #\(id)", error)
+                    self.failed.insert(id)
+                } else {
+                    // The completed transfer is already atomically installed under its versioned name.
+                    self.copies[String(id)] = item.filename
+                    self.versions[String(id)] = item.version
+                    self.available.insert(id)
+                    self.failed.remove(id)
+                }
+                self.notify?(self.syncStatus)
             }
         }
     }
 
     private var syncStatus: String {
-        let count = files.filter { row in
-            let item = FavoriteDownloads.Item(library: name, row: row)
-            return versions[String(item.id)] == item.version && localURL(item.id) != nil
-        }.count
-        return count == files.count ? "Favorites available offline" : "Downloading Favorites · \(count) of \(files.count) ready"
+        if !failed.isEmpty { return "Favorite download paused: \(failed.count) need retry · \(available.count) of \(items.count) ready" }
+        return available.count == items.count ? "Favorites available offline" : "Downloading Favorites · \(available.count) of \(items.count) ready"
     }
 
-    private func collectDownloads() throws {
-        var changed = false
+    private func indexCopies() throws {
+        let entries = Set(try FileManager.default.contentsOfDirectory(atPath: root.path))
+        items.removeAll(keepingCapacity: true)
+        available.removeAll(keepingCapacity: true)
         for row in files {
             let item = FavoriteDownloads.Item(library: name, row: row)
-            let ready = root.appendingPathComponent(item.filename)
-            guard FileManager.default.fileExists(atPath: ready.path) else { continue }
-            let leaf = UUID().uuidString
-            // Link before committing the manifest so a retry can recover the completed transfer.
-            try FileManager.default.linkItem(at: ready, to: root.appendingPathComponent(leaf))
-            copies[String(item.id)] = leaf
-            versions[String(item.id)] = item.version
-            changed = true
-        }
-        if changed {
-            try save()
-            for row in files {
-                let item = FavoriteDownloads.Item(library: name, row: row)
-                try? FileManager.default.removeItem(at: root.appendingPathComponent(item.filename))
+            let key = String(item.id)
+            items[item.id] = item
+            if entries.contains(item.filename) {
+                copies[key] = item.filename
+                versions[key] = item.version
             }
-            try evictUnusedCopies()
+            if let leaf = copies[key], entries.contains(leaf),
+               leaf == item.filename || UUID(uuidString: leaf) != nil {
+                if versions[key] == item.version { available.insert(item.id) }
+            } else {
+                copies.removeValue(forKey: key)
+                versions.removeValue(forKey: key)
+            }
         }
     }
 
@@ -104,19 +123,15 @@ final class OfflineLibrary {
     }
 
     func availability(for ids: [Int]) -> [String: String] {
-        let requested = Set(ids)
         var states: [String: String] = [:]
-        for row in files {
-            let item = FavoriteDownloads.Item(library: name, row: row)
-            guard requested.contains(item.id) else { continue }
-            let key = String(item.id)
-            states[key] = versions[key] == item.version && localURL(item.id) != nil
-                ? "Available offline" : "Download pending"
+        for id in ids where items[id] != nil {
+            states[String(id)] = available.contains(id) ? "Available offline" : "Download pending"
         }
         return states
     }
 
     func purge() {
+        clearLogs()
         worker?.cancel()
         FavoriteDownloads.shared.cancel(library: name)
         try? FileManager.default.removeItem(at: root)
@@ -126,13 +141,16 @@ final class OfflineLibrary {
         (value as? NSNumber)?.intValue ?? Int(value as? String ?? "") ?? 0
     }
 
-    private func save() throws {
+    private func save() async throws {
         let record: LibraryRow = ["files": files, "folders": folders, "copies": copies, "versions": versions, "lastScan": lastScan]
-        try JSONSerialization.data(withJSONObject: record).write(to: manifest, options: .atomic)
+        let destination = manifest
+        try await Task.detached(priority: .utility) {
+            try JSONSerialization.data(withJSONObject: record).write(to: destination, options: .atomic)
+        }.value
     }
 
     func localURL(_ id: Int) -> URL? {
-        guard let leaf = copies[String(id)], UUID(uuidString: leaf) != nil else { return nil }
+        guard let leaf = copies[String(id)], UUID(uuidString: leaf) != nil || leaf == items[id]?.filename else { return nil }
         let url = root.appendingPathComponent(leaf)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
@@ -150,18 +168,29 @@ final class OfflineLibrary {
         return playable
     }
 
-    func schedule(using client: AltusSession) {
+    func schedule(using client: AltusSession, accountRefresh: Bool = false) {
+        if accountRefresh && (worker != nil || (hasReconciled && failed.isEmpty && Date().timeIntervalSince1970 - lastScan < 60)) {
+            return
+        }
         dirty = true
         guard worker == nil else { return }
-        worker = Task {
+        worker = Task(priority: .utility) {
             defer { worker = nil }
+            // Let the first library screen load before fetching the recursive Favorites listing.
+            try? await Task.sleep(for: .seconds(2))
             while dirty && !Task.isCancelled {
                 dirty = false
                 do {
                     try await reconcile(using: client)
+                    scanFailed = false
+                    hasReconciled = true
                     notify?(syncStatus)
                 } catch {
-                    if !Task.isCancelled { notify?("Favorite download paused: " + error.localizedDescription) }
+                    if !Task.isCancelled {
+                        scanFailed = true
+                        recordError("Favorites", error.localizedDescription)
+                        notify?("Favorite download paused: " + error.localizedDescription)
+                    }
                 }
             }
         }
@@ -179,6 +208,7 @@ final class OfflineLibrary {
             try Task.checkCancellation()
             let id = Self.integer(row["ID"])
             guard id > 0, selected.insert(id).inserted else { continue }
+            if selected.count.isMultiple(of: 8) { try await Task.sleep(for: .milliseconds(250)) }
             queue += children[id] ?? []
             for file in try await client.list("files?folder_id=" + String(id), key: "files") {
                 wanted[Self.integer(file["ID"])] = file
@@ -197,28 +227,32 @@ final class OfflineLibrary {
         lastScan = Date().timeIntervalSince1970
         copies = copies.filter { wanted[Int($0.key) ?? 0] != nil }
         versions = versions.filter { copies[$0.key] != nil }
-        try save()
-        try collectDownloads()
-        var requests: [FavoriteDownloads.Item: URLRequest] = [:]
-        for (id, row) in wanted {
-            let item = FavoriteDownloads.Item(library: name, row: row)
-            if versions[String(id)] != item.version || localURL(id) == nil {
-                requests[item] = try client.favoriteRequest(id)
-            }
-        }
-        try await FavoriteDownloads.shared.replace(library: name, requests: requests)
+        try indexCopies()
+        failed.removeAll()
+        try await save()
+        try Task.checkCancellation()
+        try await submitMissing(using: client)
         try Task.checkCancellation()
         try evictUnusedCopies()
     }
 
+    func submitMissing(using client: AltusSession) async throws {
+        let missing = Set(items.values.filter { !available.contains($0.id) })
+        try await FavoriteDownloads.shared.replace(library: name, items: missing) { [weak client, weak self] item in
+            guard let self, let client, client.library === self else { throw CancellationError() }
+            guard self.items[item.id] == item, !self.available.contains(item.id) else { return nil }
+            return try client.favoriteRequest(item.id)
+        }
+    }
+
     private func evictUnusedCopies() throws {
         let retained = Set(copies.values)
-        let wanted = Set(files.map { FavoriteDownloads.Item(library: name, row: $0).filename })
+        let wanted = Set(items.values.map(\.filename))
         for url in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
             let name = url.lastPathComponent
             let base = url.deletingPathExtension().lastPathComponent
             let orphan = UUID(uuidString: base) != nil && !retained.contains(base)
-            if orphan || (name.hasPrefix("ready-") && !wanted.contains(name)) {
+            if orphan || (name.hasPrefix("ready-") && !wanted.contains(base)) {
                 try FileManager.default.removeItem(at: url)
             }
         }
