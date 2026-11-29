@@ -1,11 +1,55 @@
 import AVFoundation
 import MediaPlayer
 import PDFKit
+import WebKit
 import XCTest
 @testable import Altus
 
 @MainActor
 final class OfflineLibraryTests: XCTestCase {
+    func testBundledWebInterfaceLoadsScriptsAndStyles() async throws {
+        let controller = try XCTUnwrap(UIApplication.shared.connectedScenes
+            .compactMap { ($0.delegate as? SceneDelegate)?.window?.rootViewController as? AltusController }
+            .first)
+        let ready = """
+            typeof window.AltusMobile?.refreshConnection === 'function' &&
+            getComputedStyle(document.documentElement).getPropertyValue('--space-12').trim() === '48px' &&
+            getComputedStyle(document.querySelector('.privacy-policy-link')).minHeight === '48px'
+            """
+        for _ in 0..<100 {
+            if (try? await controller.webView.evaluateJavaScript(ready) as? Bool) == true { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTFail("The bundled scripts and styles did not load in the app web view.")
+    }
+
+    func testMaterialSymbolsRenderIconNamesAsSingleGlyphs() async throws {
+        let controller = try XCTUnwrap(UIApplication.shared.connectedScenes
+            .compactMap { ($0.delegate as? SceneDelegate)?.window?.rootViewController as? AltusController }
+            .first)
+        let script = """
+            const faces = await document.fonts.load('20px "Material Symbols Outlined"');
+            if (!faces.length) return false;
+            const icon = document.createElement('span');
+            icon.className = 'material-symbols-outlined';
+            icon.style.cssText = 'position:absolute; visibility:hidden; font-size:20px';
+            document.body.append(icon);
+            try {
+                return ['folder', 'more_vert', 'picture_as_pdf'].every(name => {
+                    icon.textContent = name;
+                    const width = icon.getBoundingClientRect().width;
+                    return width >= 19 && width <= 21;
+                });
+            } finally { icon.remove(); }
+            """
+        let rendered: Any = try await withCheckedThrowingContinuation { continuation in
+            controller.webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) {
+                continuation.resume(with: $0)
+            }
+        }
+        XCTAssertEqual(rendered as? Bool, true)
+    }
+
     func testCachedAudioCanPlayAfterRelaunch() async throws {
         let name = "Favorites-" + UUID().uuidString
         let manager = FileManager.default

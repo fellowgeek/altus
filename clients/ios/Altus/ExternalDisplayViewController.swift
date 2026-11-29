@@ -32,11 +32,10 @@ class ExternalDisplayViewController: UIViewController, WKNavigationDelegate {
     override func loadView() {
         super.loadView()
 
-        webView = WKWebView(frame: .zero)
+        webView = WKWebView(frame: .zero, configuration: BundledIconFont.configuration())
         webView.navigationDelegate = self
         webView.scrollView.bounces = false
         webView.backgroundColor = .black
-        webView.configuration.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
         // Enable the web inspector for Safari when in debug mode iOS 16.4+
         if #available(iOS 16.4, *) {
             if (MainViewController.debugMode == true) {
@@ -56,9 +55,7 @@ class ExternalDisplayViewController: UIViewController, WKNavigationDelegate {
         ExternalDisplayViewController.sharedWebView = webView
 
         if let url = Bundle.main.url(forResource: self.index, withExtension: "html", subdirectory: "www") {
-            webView.loadFileURL(url, allowingReadAccessTo: url)
-            let request = URLRequest(url: url)
-            webView.load(request)
+            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
         }
     }
 

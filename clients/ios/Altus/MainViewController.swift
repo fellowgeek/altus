@@ -10,6 +10,35 @@ import UIKit
 import AVFoundation
 @preconcurrency import WebKit
 
+// Web fonts require a CORS response when the main document has a file origin.
+final class BundledIconFont: NSObject, WKURLSchemeHandler {
+    static func configuration() -> WKWebViewConfiguration {
+        let configuration = WKWebViewConfiguration()
+        configuration.setURLSchemeHandler(BundledIconFont(), forURLScheme: "altus-font")
+        return configuration
+    }
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url, url.absoluteString == "altus-font://bundle/material-symbols-outlined.woff2",
+              let file = Bundle.main.url(forResource: "material-symbols-outlined", withExtension: "woff2", subdirectory: "www/assets/fonts"),
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                             headerFields: ["Content-Type": "font/woff2", "Access-Control-Allow-Origin": "*"]) else {
+            task.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+        do {
+            let data = try Data(contentsOf: file, options: .mappedIfSafe)
+            task.didReceive(response)
+            task.didReceive(data)
+            task.didFinish()
+        } catch {
+            task.didFailWithError(error)
+        }
+    }
+
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
 enum TargetWebView {
     case main
     case external
@@ -50,7 +79,7 @@ class MainViewController: UIViewController, WKUIDelegate, WKScriptMessageHandler
 		let contentController = WKUserContentController()
 		contentController.add(self, name: "enClose")
 
-		let webConfiguration = WKWebViewConfiguration()
+		let webConfiguration = BundledIconFont.configuration()
 		webConfiguration.userContentController = contentController
 
 		webView = WKWebView(frame: .zero, configuration: webConfiguration)
@@ -60,7 +89,6 @@ class MainViewController: UIViewController, WKUIDelegate, WKScriptMessageHandler
         webView.scrollView.pinchGestureRecognizer?.isEnabled = false
         webView.isOpaque = true
         webView.backgroundColor = .black
-        webView.configuration.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
 		// Enable the web inspector for Safari when in debug mode iOS 16.4+
         if #available(iOS 16.4, *) {
             if (MainViewController.debugMode == true) {
@@ -78,9 +106,7 @@ class MainViewController: UIViewController, WKUIDelegate, WKScriptMessageHandler
 		super.viewDidLoad()
 
         if let url = Bundle.main.url(forResource: self.index, withExtension: "html", subdirectory: "www") {
-			webView.loadFileURL(url, allowingReadAccessTo: url)
-			let request = URLRequest(url: url)
-			webView.load(request)
+			webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
 		}
 
         // Add observers for external display notifications
