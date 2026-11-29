@@ -1,0 +1,307 @@
+'use strict';
+(() => {
+  const pending = new Map();
+  window.altusBridgeReply = (id, value, error) => {
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    clearTimeout(entry.timer);
+    if (error) entry.reject(new Error(error));
+    else entry.resolve(value);
+  };
+
+  function call(action, payload = {}) {
+    const id = crypto.randomUUID();
+    return new Promise((resolve, reject) => {
+      const transfers = ['upload', 'export', 'exportMany', 'preview'];
+      const timer = transfers.includes(action) ? null : setTimeout(() => {
+        pending.delete(id);
+        reject(new Error('The server took too long to respond.'));
+      }, 90000);
+      pending.set(id, { resolve, reject, timer });
+      enClose({ nativeCall: 'altusRequest', data: { id, action, payload: JSON.stringify(payload) } });
+    });
+  }
+
+  let offline = null;
+  let profile = null;
+  let reconnecting = false;
+
+  function offlineResponse(path) {
+    const url = new URL(path, 'https://altus.invalid');
+    const query = url.searchParams;
+    if (url.pathname.endsWith('/me')) return { user: profile };
+    const isFolder = url.pathname.endsWith('/folders');
+    if (!isFolder && !url.pathname.endsWith('/files')) return {};
+    const key = isFolder ? 'folders' : 'files';
+    const parent = Number(query.get(isFolder ? 'parent_id' : 'folder_id'));
+    let rows = offline[key];
+    if (query.has('favorites')) rows = rows.filter(row => Number(row.IS_FAVORITE));
+    else if (!query.has('all')) rows = rows.filter(row => Number(row[isFolder ? 'PARENT_ID' : 'FOLDER_ID']) === parent);
+    const search = query.get('search')?.toLowerCase();
+    if (search) rows = rows.filter(row => row.NAME.toLowerCase().includes(search));
+    const [field, direction] = (query.get('sort') || 'name_asc').split('_');
+    const sorted = [...rows].sort((a, b) => {
+      const cmp = field === 'name' ? a.NAME.localeCompare(b.NAME, undefined, { sensitivity: 'base' })
+        : Number(a[field.toUpperCase()]) - Number(b[field.toUpperCase()]);
+      return direction === 'desc' ? -cmp : cmp;
+    });
+    return { [key]: sorted };
+  }
+
+  async function refresh() {
+    if (document.hidden || reconnecting || !window.Altus?.state.user) return;
+    reconnecting = true;
+    try {
+      const result = await call('api', { path: '/api/v1/auth/me', method: 'GET' });
+      if (result.status === 401) { offline = null; window.Altus.handleUnauthenticated(); return; }
+      if (result.offline || offline) {
+        offline = result.offline || null;
+        profile = result.user || result.body?.data?.user;
+        window.AltusMobile.syncStatus(offline ? 'Offline · Favorites on this device' : 'Updating Favorites…');
+        await window.Altus.fetchCurrentFolder();
+      }
+    } finally { reconnecting = false; }
+  }
+  const refreshQuietly = () => refresh().catch(error => window.AltusMobile.syncStatus(error.message));
+  document.addEventListener('visibilitychange', refreshQuietly);
+  window.addEventListener('online', refreshQuietly);
+  setInterval(() => { if (offline) refreshQuietly(); }, 30000);
+
+  async function startLibrary() {
+    const state = await call('state');
+    if (state.locked) return showUnlock();
+    if (!state.server) return showServerForm();
+    window.AltusMobile.server = state.server;
+    const result = await call('api', { path: '/api/v1/auth/me', method: 'GET' });
+    offline = result.offline || null;
+    profile = result.user || result.body?.data?.user || null;
+    window.ALTUS_INITIAL_USER = profile;
+    if (offline) window.AltusMobile.syncStatus('Offline · Favorites on this device');
+    const script = document.createElement('script');
+    script.src = 'assets/js/altus.js?v=2';
+    script.onload = () => {
+      window.AltusMobile.openInbox().catch(error => window.Altus.showToast(error.message, 'error'));
+      const change = document.createElement('button');
+      change.type = 'button';
+      change.textContent = 'Change server';
+      change.className = 'btn-secondary';
+      change.addEventListener('click', () => showServerForm());
+      document.querySelector('#authLoginForm .modal-footer').prepend(change);
+    };
+    document.body.append(script);
+  }
+
+  function showUnlock() {
+    const overlay = document.getElementById('authOverlay');
+    const login = document.getElementById('authLoginForm');
+    login.hidden = true;
+    overlay.classList.add('visible');
+    overlay.querySelector('.brand-logo > span').textContent = 'Unlock Altus';
+    login.insertAdjacentHTML('beforebegin', `<div id="faceUnlock">
+      <div class="modal-body"><p>Use Face ID to open your saved session.</p><span role="alert"></span></div>
+      <div class="modal-footer"><button class="btn-secondary" type="button">Use password</button>
+      <button class="btn-primary" type="button">Unlock with Face ID</button></div></div>`);
+    const panel = document.getElementById('faceUnlock');
+    const [password, unlock] = panel.querySelectorAll('button');
+    async function proceed(action) {
+      password.disabled = unlock.disabled = true;
+      try {
+        await call(action);
+        location.reload();
+      } catch (error) {
+        panel.querySelector('[role="alert"]').textContent = error.message;
+        password.disabled = unlock.disabled = false;
+      }
+    }
+    function showChoices() {
+      password.textContent = 'Use password';
+      unlock.textContent = 'Unlock with Face ID';
+      panel.querySelector('p').textContent = 'Use Face ID to open your saved session.';
+      password.onclick = () => {
+        panel.querySelector('p').textContent = 'Signing in again removes your saved session and offline Favorites from this device.';
+        panel.querySelector('[role="alert"]').textContent = '';
+        password.textContent = 'Cancel';
+        unlock.textContent = 'Continue to sign-in';
+        password.onclick = showChoices;
+        unlock.onclick = () => proceed('passwordInstead');
+      };
+      unlock.onclick = () => proceed('unlockFaceID');
+    }
+    showChoices();
+    unlock.focus();
+  }
+
+  function showServerForm(message = '') {
+    const overlay = document.getElementById('authOverlay');
+    overlay.classList.add('visible');
+    const login = document.getElementById('authLoginForm');
+    login.hidden = true;
+    overlay.querySelector('.brand-logo > span').textContent = 'Connect to Altus';
+    if (!document.getElementById('serverForm')) {
+      login.insertAdjacentHTML('beforebegin', `<form id="serverForm">
+        <div class="modal-body"><div class="form-group">
+          <label class="form-label" for="serverAddress">Server address</label>
+          <input class="form-input" id="serverAddress" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" placeholder="cloud.example.com" required>
+          <span id="serverError" role="alert"></span>
+        </div></div>
+        <div class="modal-footer"><button class="btn-primary" type="submit">Connect</button></div>
+      </form>`);
+      document.getElementById('serverForm').onsubmit = async event => {
+        event.preventDefault();
+        const button = event.target.querySelector('button');
+        button.disabled = true;
+        try {
+          await call('connect', { address: document.getElementById('serverAddress').value.trim() });
+          location.reload();
+        } catch (error) {
+          document.getElementById('serverError').textContent = error.message;
+        } finally { button.disabled = false; }
+      };
+    }
+    document.getElementById('serverError').textContent = message;
+  }
+
+  function anchor() {
+    const rect = document.activeElement?.getBoundingClientRect();
+    return rect && rect.width && rect.height ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 } : {};
+  }
+
+  const thumbnails = new IntersectionObserver(entries => {
+    for (const { isIntersecting, target } of entries) {
+      if (!isIntersecting) continue;
+      thumbnails.unobserve(target);
+      call('thumbnail', { id: Number(target.dataset.thumbnail) }).then(({ src }) => {
+        if (target.isConnected) target.src = src;
+      }).catch(() => { target.alt = 'Image'; });
+    }
+  });
+
+  window.AltusMobile = {
+    refreshConnection: refreshQuietly,
+    get offline() { return !!offline; },
+    loadThumbnails(container) {
+      container.querySelectorAll('[data-thumbnail]').forEach(img => thumbnails.observe(img));
+    },
+    async exportMany(files) {
+      try { await call('exportMany', { files, offline: !!offline, anchor: anchor() }); }
+      catch (error) { window.Altus.showToast(error.message, 'error'); }
+    },
+    pickFiles() {
+      call('pickFiles').catch(error => window.Altus.showToast(error.message, 'error'));
+    },
+    async audio(command, payload = {}) {
+      if (command === 'open' && offline && !offline.ready.includes(String(payload.ID))) {
+        window.Altus.showToast('This track has not finished downloading.', 'info');
+        return;
+      }
+      try { this.audioState(await call('audio', { ...payload, command })); }
+      catch (error) { window.Altus.showToast(error.message, 'error'); }
+    },
+    bindPlayer(player) {
+      this.player = player;
+      player.play.addEventListener('click', () => this.audio(this.playing ? 'pause' : 'resume'));
+      player.seek.addEventListener('change', () => this.audio('seek', { position: player.seek.valueAsNumber }));
+      player.dismiss.addEventListener('click', () => this.audio('stop'));
+      this.audio('state');
+    },
+    audioState(state) {
+      const dock = this.player;
+      if (!dock) return;
+      this.playing = state.playing;
+      dock.panel.hidden = !state.id;
+      dock.title.textContent = state.title;
+      dock.status.textContent = state.error;
+      dock.playIcon.textContent = state.playing ? 'pause' : 'play_arrow';
+      dock.play.setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
+      const clock = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+      dock.elapsed.textContent = clock(state.position);
+      dock.duration.textContent = clock(state.duration);
+      dock.seek.disabled = !state.duration;
+      dock.seek.max = state.duration || 1;
+      dock.seek.value = state.position;
+      dock.seek.style.setProperty('--range-progress', (100 * state.position / (state.duration || 1)) + '%');
+    },
+    async showAvailability(container) {
+      const rows = [...container.querySelectorAll('[data-file-id]')];
+      if (!rows.length) return;
+      const states = await call('availability', { ids: rows.map(row => Number(row.dataset.fileId)) });
+      for (const row of rows) {
+        if (!row.isConnected) continue;
+        const title = row.querySelector('.file-thumb-wrap, .table-file-name-cell');
+        if (!title) continue;
+        let icon = title.querySelector('.offline-file-status');
+        const state = states[row.dataset.fileId];
+        if (!state) { icon?.remove(); continue; }
+        if (!icon) {
+          icon = document.createElement('span');
+          icon.className = 'material-symbols-outlined offline-file-status';
+          icon.setAttribute('role', 'img');
+          title.append(icon);
+        }
+        icon.textContent = state === 'Available offline' ? 'offline_pin' : 'downloading';
+        icon.title = state;
+        icon.setAttribute('aria-label', state);
+      }
+    },
+    syncStatus(text) {
+      let status = document.getElementById('mobileOfflineStatus');
+      if (!status) {
+        status = document.createElement('div');
+        status.id = 'mobileOfflineStatus';
+        status.setAttribute('role', 'status');
+        document.querySelector('.sidebar-footer').prepend(status);
+      }
+      status.textContent = text;
+      if (text.startsWith('Favorite download paused')) {
+        const retry = document.createElement('button');
+        retry.className = 'btn-secondary';
+        retry.textContent = 'Retry downloads';
+        retry.onclick = () => call('retryFavorites');
+        status.append(retry);
+      }
+      let banner = document.getElementById('mobileOfflineBanner');
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'mobileOfflineBanner';
+        banner.setAttribute('role', 'status');
+        document.getElementById('appContent').prepend(banner);
+      }
+      banner.hidden = !offline;
+      if (offline) {
+        const date = offline.lastScan ? new Date(offline.lastScan * 1000).toLocaleString() : '';
+        banner.textContent = 'Offline · Showing downloaded Favorites' + (date ? ' · Last synced ' + date : '');
+      }
+      const container = document.getElementById('filesContainer');
+      if (container) this.showAvailability(container).catch(() => {});
+
+    },
+    async fileAction(action, file) {
+      if (!file) return;
+      if (offline && !offline.ready.includes(String(file.ID))) {
+        window.Altus.showToast('This file has not finished downloading.', 'info');
+        return;
+      }
+      try { await call(action, { ...file, anchor: anchor() }); }
+      catch (error) { window.Altus.showToast(error.message, 'error'); }
+    },
+    async request(path, options) {
+      if (offline && options.method !== 'GET' && !path.endsWith('/auth/logout')) {
+        throw new Error('Reconnect to change your library.');
+      }
+      if (offline && options.method === 'GET') {
+        return Response.json({ success: true, data: offlineResponse(path) });
+      }
+      const result = await call('api', { path, method: options.method || 'GET', body: options.body });
+      if (result.offline) {
+        offline = result.offline;
+        profile = result.user;
+        this.syncStatus('Offline · Favorites on this device');
+        return Response.json({ success: true, data: offlineResponse(path) });
+      }
+      return new Response(JSON.stringify(result.body), { status: result.status });
+    }
+  };
+  installAltusInbox(window.AltusMobile, call);
+  startLibrary().catch(error => showServerForm(error.message));
+})();

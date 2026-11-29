@@ -50,3 +50,6 @@ data.sync-conflict-20261008-113455-UQYQ5OU.db
 # Native server runtime
 var/
 .setup.lock
+
+# Xcode per-user settings
+xcuserdata/

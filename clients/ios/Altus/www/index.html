@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en" data-appearance="system">
+<head>
+  <meta charset="utf-8"><meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <meta name="description" content="Altus Personal Cloud - High-performance, lightweight personal cloud storage">
+  <title>Altus Personal Cloud</title>
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/material-symbols-outlined.woff2">
+  <link rel="icon" type="image/x-icon" href="favicon.ico?v=2">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+  <link rel="stylesheet" href="assets/css/altus.css?v=7.3.6">
+  <script>
+    (function() {
+      try {
+        const appearance = window.matchMedia('(prefers-color-scheme: dark)');
+        const systemTheme = () => appearance.matches ? 'dark' : 'light';
+        if (document.documentElement.dataset.appearance === 'system') {
+          const followDevice = () => {
+            const theme = systemTheme();
+            document.documentElement.dataset.theme = theme;
+            if (window.Altus) {
+              window.Altus.state.theme = theme;
+              window.Altus.applyTheme(theme);
+            }
+          };
+          followDevice();
+          appearance.addEventListener('change', followDevice);
+        } else {
+          document.documentElement.dataset.theme = localStorage.getItem('altus_theme') || systemTheme();
+        }
+        var savedAccent = localStorage.getItem('altus_accent') || 'blue';
+        document.documentElement.setAttribute('data-accent', savedAccent);
+      } catch (e) {}
+    })();
+  </script>
+  <script>
+    if (document.fonts) {
+      document.documentElement.classList.add('icons-loading');
+      document.fonts.load('20px "Material Symbols Outlined"').finally(function () {
+        document.documentElement.classList.remove('icons-loading');
+      }).catch(function () { /* Keep text fallback available if the font fails. */ });
+    }
+  </script>
+<link rel="stylesheet" href="mobile.css?v=2"></head>
+<body>
+  <!--
+    THESIS: Altus provides personal cloud storage with direct physical filesystem parity and sub-second disk reconciliation, refusing framework bloat and synthetic database abstractions.
+    OWN-WORLD: Slate neutral foundations with precision Blue-600 accents, high-contrast typography, and Google Material Symbols Outlined exclusively.
+    STORY: The operator seamlessly explores directory structures, views metadata, sorts files, and manages personal cloud data with instant responsiveness.
+    FIRST VIEWPORT: Persistent desktop sidebar with storage statistics, top header with deep search and breadcrumbs, followed by dedicated Folders and Files galleries.
+    FORM: Clean desktop productivity application shell with responsive mobile off-canvas drawer.
+    FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
+  -->
+
+  <div class="app-container" id="appContainer">
+    <!-- Mobile Off-Canvas Backdrop -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- App Sidebar -->
+    <aside class="app-sidebar" id="appSidebar" aria-label="Main Navigation">
+      <div class="sidebar-header">
+        <a href="#/" class="brand-logo" id="brandLink">
+          <div class="brand-icon">
+            <span class="material-symbols-outlined">cloud</span>
+          </div>
+          <span>Altus</span>
+          <span class="brand-badge">Cloud</span>
+        </a>
+        <button class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="Close menu">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <div class="sidebar-action-wrap">
+        <button class="btn-new-menu" id="btnNewMenu" aria-expanded="false" aria-haspopup="true">
+          <span class="material-symbols-outlined">add</span>
+          <span>New</span>
+          <span class="material-symbols-outlined icon-sm" style="margin-left: auto;">expand_more</span>
+        </button>
+
+        <!-- New Action Dropdown -->
+        <div class="dropdown-menu" id="newActionMenu" role="menu">
+          <button class="dropdown-item" id="actionNewFolder" role="menuitem">
+            <span class="material-symbols-outlined">create_new_folder</span>
+            <span>New Folder</span>
+          </button>
+          <div class="dropdown-divider"></div>
+          <button class="dropdown-item" id="actionUploadFile" role="menuitem">
+            <span class="material-symbols-outlined">upload_file</span>
+            <span>Upload File</span>
+          </button>
+          <input type="file" id="hiddenFileInput" multiple style="display: none;">
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-section-label">Storage</div>
+        <div class="nav-tree-group" id="navMyCloudGroup">
+          <div class="nav-item-with-toggle" id="navMyCloudWrap">
+            <button class="nav-item active" id="navMyCloud" data-nav="root" aria-expanded="true" aria-controls="sidebarFolderTree">
+              <div class="nav-item-content">
+                <span class="material-symbols-outlined">folder_open</span>
+                <span>Home</span>
+              </div>
+            </button>
+            <button class="nav-tree-toggle expanded" id="btnToggleCloudTree" type="button" aria-label="Collapse directory tree" aria-expanded="true" title="Collapse directory tree">
+              <span class="material-symbols-outlined icon-sm">chevron_right</span>
+            </button>
+          </div>
+          <div class="sidebar-folder-tree" id="sidebarFolderTree" role="tree" aria-label="Home Directory Tree"></div>
+        </div>
+        <button class="nav-item" id="navFavorites" data-nav="favorites">
+          <div class="nav-item-content">
+            <span class="material-symbols-outlined">star</span>
+            <span>Favorites</span>
+          </div>
+        </button>
+        <button class="nav-item" id="navRecent" data-nav="recent">
+          <div class="nav-item-content">
+            <span class="material-symbols-outlined">schedule</span>
+            <span>Recent</span>
+          </div>
+        </button>
+
+        <div class="nav-section-label" style="margin-top: var(--space-3);">Operations</div>
+        <button class="nav-item" id="navQuickSync">
+          <div class="nav-item-content">
+            <span class="material-symbols-outlined" id="syncNavIcon">sync</span>
+            <span>Quick Sync</span>
+          </div>
+          <span class="nav-item-badge" id="syncStatusBadge">Ready</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <section class="audio-player" id="audioPlayer" aria-label="Audio player" hidden>
+          <div class="audio-player-header">
+            <button class="audio-player-button audio-player-play" id="audioPlayBtn" type="button" title="Play" aria-label="Play">
+              <span class="material-symbols-outlined icon-filled" id="audioPlayIcon" aria-hidden="true">play_arrow</span>
+            </button>
+            <span class="audio-player-title" id="audioTrackName" dir="auto"></span>
+            <button class="audio-player-button" id="audioDismissBtn" type="button" title="Dismiss player" aria-label="Dismiss player">
+              <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+          </div>
+          <div class="audio-player-timeline">
+            <span id="audioElapsed">0:00</span>
+            <input class="audio-player-range" id="audioSeek" type="range" min="0" max="1" step="any" value="0" aria-label="Seek audio" disabled>
+            <span id="audioDuration">–:––</span>
+          </div>
+          <p class="audio-player-status" id="audioStatus" role="status"></p>
+        </section>
+
+        <div class="storage-quota-widget">
+          <div class="quota-header">
+            <span class="quota-title">
+              <span class="material-symbols-outlined icon-sm">database</span>
+              Storage Used
+            </span>
+            <span class="quota-value" id="quotaValueText">—</span>
+          </div>
+          <div class="quota-progress-bar" id="quotaProgressBar" hidden aria-hidden="true">
+            <div class="quota-progress-fill" id="quotaProgressFill"></div>
+          </div>
+          <p class="quota-details" id="quotaDetails" hidden></p>
+        </div>
+
+        <div class="user-profile-card">
+          <div class="user-profile-info">
+            <div class="user-avatar" id="userAvatar">U</div>
+            <div class="user-details">
+              <span class="user-name" id="userNameLabel">Cloud User</span>
+            </div>
+          </div>
+          <div class="user-profile-actions">
+            <button class="btn-icon-subtle" id="btnOpenSettings" title="User Settings" aria-label="User Settings">
+              <span class="material-symbols-outlined">settings</span>
+            </button>
+            <button class="btn-icon-subtle" id="btnLogout" title="Log Out" aria-label="Log Out">
+              <span class="material-symbols-outlined">logout</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Stage -->
+    <main class="app-main" id="appMain">
+      <!-- Top Header Bar -->
+      <header class="app-header">
+        <div class="header-left">
+          <button class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Toggle navigation menu">
+            <span class="material-symbols-outlined">menu</span>
+          </button>
+
+          <!-- Breadcrumbs Trail -->
+          <nav class="breadcrumbs-nav" id="breadcrumbsNav" aria-label="Breadcrumb Navigation">
+            <button class="breadcrumb-item" aria-label="Home" data-folder-id="0">
+              <span class="material-symbols-outlined icon-md" aria-hidden="true">home</span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Search Bar -->
+        <div class="header-search" id="librarySearch" hidden>
+          <div class="search-input-wrap">
+            <span class="material-symbols-outlined search-icon">search</span>
+            <input type="search" class="search-input" id="headerSearchInput" aria-label="Search files and folders" placeholder="Search files &amp; folders" autocomplete="off">
+            <button class="search-clear-btn" id="searchClearBtn" aria-label="Clear search">
+              <span class="material-symbols-outlined icon-sm">close</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Header Actions & View Controls -->
+        <div class="header-right">
+          <button class="btn-icon-subtle" id="searchToggle" aria-label="Search files and folders" aria-controls="librarySearch" aria-expanded="false">
+            <span class="material-symbols-outlined" aria-hidden="true">search</span>
+          </button>
+          <!-- View Switcher -->
+          <div class="view-toggle-group" role="group" aria-label="View Mode">
+            <button class="view-toggle-btn active" id="viewGridBtn" title="Grid View" aria-label="Grid View">
+              <span class="material-symbols-outlined">grid_view</span>
+            </button>
+            <button class="view-toggle-btn" id="viewListBtn" title="List View" aria-label="List View">
+              <span class="material-symbols-outlined">view_list</span>
+            </button>
+          </div>
+
+          <!-- Sort Select -->
+          <div class="sort-select-wrap">
+            <select class="sort-select" id="sortSelect" aria-label="Sort Files">
+              <option value="name_asc">Name (A to Z)</option>
+              <option value="name_desc">Name (Z to A)</option>
+              <option value="mtime_desc">Modified (Newest)</option>
+              <option value="mtime_asc">Modified (Oldest)</option>
+              <option value="size_desc">Size (Largest)</option>
+              <option value="size_asc">Size (Smallest)</option>
+            </select>
+            <span class="material-symbols-outlined sort-icon" aria-hidden="true">sort</span>
+          </div>
+
+          <!-- Light/Dark Mode Toggle Button -->
+          <button class="btn-icon-subtle" id="themeToggleBtn" title="Toggle light and dark mode" aria-label="Toggle light and dark mode">
+            <span class="material-symbols-outlined" id="themeToggleIcon">dark_mode</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Content Scroll Viewport -->
+      <section class="app-content" id="appContent">
+        <!-- Folders Section (Task 4.5) -->
+        <section class="content-section" id="foldersSection">
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <h2 class="section-title">Folders</h2>
+              <span class="section-count-badge" id="foldersCountBadge">0</span>
+            </div>
+          </div>
+          <div class="folders-grid" id="foldersGrid">
+            <!-- Rendered Folder Cards -->
+          </div>
+        </section>
+
+        <!-- Files Section (Task 4.6) -->
+        <section class="content-section" id="filesSection">
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <h2 class="section-title">Files</h2>
+              <span class="section-count-badge" id="filesCountBadge">0</span>
+            </div>
+          </div>
+          <div id="filesContainer">
+            <!-- Rendered File Grid or List View -->
+          </div>
+        </section>
+
+        <!-- Empty State Container -->
+        <div class="empty-state" id="emptyState" style="display: none;">
+          <span class="material-symbols-outlined empty-state-icon">folder_open</span>
+          <h3 class="empty-state-title" id="emptyStateTitle">This folder is empty</h3>
+          <p class="empty-state-desc" id="emptyStateDesc">Upload files, create subfolders, or click Quick Sync to reconcile storage.</p>
+          <button class="btn-primary" id="emptyStateActionBtn">
+            <span class="material-symbols-outlined">add</span>
+            <span>Create Folder</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Mobile Floating Action Button (FAB) -->
+      <button class="mobile-fab" id="mobileFab" aria-label="New Item">
+        <span class="material-symbols-outlined icon-xl">add</span>
+      </button>
+
+      <!-- Multi-File Upload Queue Widget (Task 5.1) -->
+      <div class="upload-queue-widget" id="uploadQueueWidget">
+        <div class="upload-queue-header">
+          <div class="upload-queue-title">
+            <span class="material-symbols-outlined icon-sm">cloud_upload</span>
+            <span id="uploadQueueTitleText">Uploading files</span>
+          </div>
+          <div class="upload-queue-actions">
+            <button class="btn-icon-subtle" id="uploadQueueMinimizeBtn" aria-label="Minimize queue">
+              <span class="material-symbols-outlined icon-sm">minimize</span>
+            </button>
+            <button class="btn-icon-subtle" id="uploadQueueCloseBtn" aria-label="Close queue">
+              <span class="material-symbols-outlined icon-sm">close</span>
+            </button>
+          </div>
+        </div>
+        <div class="upload-queue-list" id="uploadQueueList"></div>
+      </div>
+
+      <!-- Contextual Selection Bar (Task 5.5) -->
+      <div class="selection-bar" id="selectionBar">
+        <span class="selection-count-text" id="selectionCountText">0 items selected</span>
+        <div class="selection-actions">
+          <button class="btn-selection-action" id="btnBatchDownload">
+            <span class="material-symbols-outlined icon-sm">download</span>
+            <span>Download ZIP</span>
+          </button>
+          <button class="btn-selection-action danger" id="btnBatchDelete">
+            <span class="material-symbols-outlined icon-sm">delete</span>
+            <span>Delete</span>
+          </button>
+          <button class="btn-selection-action" id="btnBatchClear">
+            <span class="material-symbols-outlined icon-sm">close</span>
+            <span>Clear</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+    </main>
+    <audio id="audioPlayback" preload="metadata" hidden></audio>
+  </div>
+
+  <!-- Folder Context Dropdown Menu -->
+  <div class="dropdown-menu" id="folderContextMenu" role="menu">
+    <button class="dropdown-item" id="ctxFolderOpen" role="menuitem">
+      <span class="material-symbols-outlined">folder_open</span>
+      <span>Open</span>
+    </button>
+    <button class="dropdown-item" id="ctxFolderRename" role="menuitem">
+      <span class="material-symbols-outlined">edit</span>
+      <span>Rename</span>
+    </button>
+    <button class="dropdown-item" id="ctxFolderMove" role="menuitem">
+      <span class="material-symbols-outlined">drive_file_move</span>
+      <span>Move</span>
+    </button>
+    <button class="dropdown-item" id="ctxFolderFavorite" role="menuitem">
+      <span class="material-symbols-outlined icon-outline" id="ctxFolderFavoriteIcon">star_border</span>
+      <span id="ctxFolderFavoriteText">Favorite</span>
+    </button>
+    <div class="dropdown-divider"></div>
+    <div class="color-picker-section" role="group" aria-label="Folder color">
+      <div class="color-picker-header">
+        <span class="material-symbols-outlined icon-xs">palette</span>
+        <span>Folder Color</span>
+      </div>
+      <div class="color-picker-row" id="ctxFolderColorRow">
+        <button type="button" class="color-swatch-btn" data-color="#ef4444" data-color-name="Red" style="--swatch-color: var(--folder-red);" title="Red" aria-label="Red"></button>
+        <button type="button" class="color-swatch-btn" data-color="#f97316" data-color-name="Orange" style="--swatch-color: var(--folder-orange);" title="Orange" aria-label="Orange"></button>
+        <button type="button" class="color-swatch-btn" data-color="#eab308" data-color-name="Yellow" style="--swatch-color: var(--folder-yellow);" title="Yellow" aria-label="Yellow"></button>
+        <button type="button" class="color-swatch-btn" data-color="#22c55e" data-color-name="Green" style="--swatch-color: var(--folder-green);" title="Green" aria-label="Green"></button>
+        <button type="button" class="color-swatch-btn" data-color="#3b82f6" data-color-name="Blue" style="--swatch-color: var(--folder-blue);" title="Blue" aria-label="Blue"></button>
+        <button type="button" class="color-swatch-btn" data-color="#6366f1" data-color-name="Indigo" style="--swatch-color: var(--folder-indigo);" title="Indigo" aria-label="Indigo"></button>
+        <button type="button" class="color-swatch-btn" data-color="#a855f7" data-color-name="Violet" style="--swatch-color: var(--folder-violet);" title="Violet" aria-label="Violet"></button>
+        <button type="button" class="color-swatch-btn" data-color="#64748b" data-color-name="Slate" style="--swatch-color: var(--folder-slate);" title="Slate (Default)" aria-label="Slate (Default)"></button>
+      </div>
+    </div>
+    <div class="dropdown-divider"></div>
+    <button class="dropdown-item danger" id="ctxFolderDelete" role="menuitem">
+      <span class="material-symbols-outlined">delete</span>
+      <span>Delete</span>
+    </button>
+  </div>
+
+  <!-- File Context Dropdown Menu -->
+  <div class="dropdown-menu" id="fileContextMenu" role="menu">
+    <div class="file-info-summary"><strong class="file-info-name"></strong><span class="file-info-meta"></span></div>
+    <button class="dropdown-item" id="ctxFilePreview" role="menuitem">
+      <span class="material-symbols-outlined">visibility</span>
+      <span>Preview</span>
+    </button>
+    <button class="dropdown-item" id="ctxFileFavorite" role="menuitem">
+      <span class="material-symbols-outlined icon-outline" id="ctxFileFavoriteIcon">star_border</span>
+      <span id="ctxFileFavoriteText">Favorite</span>
+    </button>
+    <button class="dropdown-item" id="ctxFileDownload" role="menuitem">
+      <span class="material-symbols-outlined">download</span>
+      <span>Download</span>
+    </button>
+    <button class="dropdown-item" id="ctxFileRename" role="menuitem">
+      <span class="material-symbols-outlined">edit</span>
+      <span>Rename</span>
+    </button>
+    <button class="dropdown-item" id="ctxFileMove" role="menuitem">
+      <span class="material-symbols-outlined">drive_file_move</span>
+      <span>Move</span>
+    </button>
+    <div class="dropdown-divider"></div>
+    <button class="dropdown-item danger" id="ctxFileDelete" role="menuitem">
+      <span class="material-symbols-outlined">delete</span>
+      <span>Delete</span>
+    </button>
+  </div>
+
+  <!-- New Folder Modal -->
+  <div class="modal-backdrop" id="newFolderModal" role="dialog" aria-modal="true" aria-labelledby="newFolderTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="newFolderTitle">New Folder</h3>
+        <button class="modal-close-btn" data-close-modal aria-label="Close modal">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <form id="newFolderForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="newFolderNameInput">Folder Name</label>
+            <input type="text" class="form-input" id="newFolderNameInput" placeholder="Untitled folder" required autofocus>
+          </div>
+          <div class="form-group">
+            <div class="color-picker-label-row">
+              <label class="form-label">Folder Color</label>
+              <span class="color-picker-selected-name" id="newFolderColorName">Slate</span>
+            </div>
+            <div class="color-picker-row color-picker-surface" id="newFolderColorPicker" role="radiogroup" aria-label="Folder Color">
+              <button type="button" class="color-swatch-btn" data-color="#ef4444" data-color-name="Red" style="--swatch-color: var(--folder-red);" title="Red" aria-label="Red"></button>
+              <button type="button" class="color-swatch-btn" data-color="#f97316" data-color-name="Orange" style="--swatch-color: var(--folder-orange);" title="Orange" aria-label="Orange"></button>
+              <button type="button" class="color-swatch-btn" data-color="#eab308" data-color-name="Yellow" style="--swatch-color: var(--folder-yellow);" title="Yellow" aria-label="Yellow"></button>
+              <button type="button" class="color-swatch-btn" data-color="#22c55e" data-color-name="Green" style="--swatch-color: var(--folder-green);" title="Green" aria-label="Green"></button>
+              <button type="button" class="color-swatch-btn" data-color="#3b82f6" data-color-name="Blue" style="--swatch-color: var(--folder-blue);" title="Blue" aria-label="Blue"></button>
+              <button type="button" class="color-swatch-btn" data-color="#6366f1" data-color-name="Indigo" style="--swatch-color: var(--folder-indigo);" title="Indigo" aria-label="Indigo"></button>
+              <button type="button" class="color-swatch-btn" data-color="#a855f7" data-color-name="Violet" style="--swatch-color: var(--folder-violet);" title="Violet" aria-label="Violet"></button>
+              <button type="button" class="color-swatch-btn active" data-color="#64748b" data-color-name="Slate" style="--swatch-color: var(--folder-slate);" title="Slate (Default)" aria-label="Slate (Default)"></button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal>Cancel</button>
+          <button type="submit" class="btn-primary">Create</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Rename Modal -->
+  <div class="modal-backdrop" id="renameModal" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="renameTitle">Rename Item</h3>
+        <button class="modal-close-btn" data-close-modal aria-label="Close modal">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <form id="renameForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="renameInput">New Name</label>
+            <input type="text" class="form-input" id="renameInput" required autofocus>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal>Cancel</button>
+          <button type="submit" class="btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete Confirmation Modal -->
+  <div class="modal-backdrop" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="deleteTitle">Confirm Deletion</h3>
+        <button class="modal-close-btn" data-close-modal aria-label="Close modal">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="empty-state-desc" id="deleteMessage">Are you sure you want to delete this item? This action will remove it from disk and database.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal>Cancel</button>
+        <button type="button" class="btn-primary" id="confirmDeleteBtn" style="background-color: var(--color-danger); border-color: var(--color-danger);">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Move Modal (Task 5.3) -->
+  <div class="modal-backdrop" id="moveModal" role="dialog" aria-modal="true" aria-labelledby="moveTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="moveTitle">Move Item</h3>
+        <button class="modal-close-btn" data-close-modal aria-label="Close modal">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <form id="moveForm">
+        <div class="modal-body">
+          <p class="form-label" id="moveItemDesc">Select destination folder:</p>
+          <div class="folder-tree-container" id="moveFolderTree">
+            <!-- Dynamically populated folder hierarchy -->
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close-modal>Cancel</button>
+          <button type="submit" class="btn-primary" id="confirmMoveBtn">Move Here</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Account Settings Modal (Task 7.1) -->
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card modal-card-lg">
+      <div class="modal-header">
+        <div class="modal-title-with-icon">
+          <span class="material-symbols-outlined icon-md text-accent">manage_accounts</span>
+          <h3 class="modal-title" id="settingsTitle">Account Settings</h3>
+        </div>
+        <button class="modal-close-btn" data-close-modal aria-label="Close modal">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+
+      <div class="settings-profile-summary">
+        <div class="settings-avatar" id="settingsAvatar">U</div>
+        <div class="settings-user-info">
+          <div class="settings-user-name" id="settingsUsername">Cloud User</div>
+          <div class="settings-user-email" id="settingsEmail">user@altus.cloud</div>
+          <div class="settings-badges-row">
+            <span class="badge badge-primary" id="settingsRoleBadge">
+              <span class="material-symbols-outlined icon-xs">verified_user</span>
+              <span>Cloud User</span>
+            </span>
+            <span class="badge badge-neutral" id="settings2faBadge">
+              <span class="material-symbols-outlined icon-xs">lock</span>
+              <span>2FA Disabled</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Segmented Tab Navigation -->
+      <div class="settings-tabs" role="tablist" aria-label="Settings Sections">
+        <button type="button" class="settings-tab-btn active" id="tabAppearanceBtn" role="tab" aria-selected="true" aria-controls="panelAppearance">
+          <span class="material-symbols-outlined icon-sm">palette</span>
+          <span>Appearance</span>
+        </button>
+        <button type="button" class="settings-tab-btn" id="tabSecurityBtn" role="tab" aria-selected="false" aria-controls="panelSecurity">
+          <span class="material-symbols-outlined icon-sm">password</span>
+          <span>Password</span>
+        </button>
+        <button type="button" class="settings-tab-btn" id="tabTotpBtn" role="tab" aria-selected="false" aria-controls="panelTotp">
+          <span class="material-symbols-outlined icon-sm">security</span>
+          <span>Two-Factor Auth</span>
+        </button>
+      </div>
+
+      <div class="modal-body settings-body">
+        <!-- Panel 0: Appearance & Accent Theme -->
+        <div class="settings-panel active" id="panelAppearance" role="tabpanel" aria-labelledby="tabAppearanceBtn">
+          <div class="appearance-section">
+            <div class="appearance-group" id="manualThemeSettings">
+              <div class="appearance-group-header">
+                <div>
+                  <h4 class="appearance-group-title">Theme Mode</h4>
+                  <p class="appearance-group-desc">Choose between crisp daylight surfaces or low-glare dark mode.</p>
+                </div>
+              </div>
+              <div class="theme-mode-switcher" id="settingsThemeModeSwitcher" role="radiogroup" aria-label="Theme Mode">
+                <button type="button" class="theme-mode-btn" id="themeModeLightBtn" data-theme-mode="light" role="radio" aria-checked="true">
+                  <span class="material-symbols-outlined icon-md">light_mode</span>
+                  <div class="theme-mode-text">
+                    <span class="theme-mode-label">Light</span>
+                    <span class="theme-mode-sub">Slate daylight</span>
+                  </div>
+                </button>
+                <button type="button" class="theme-mode-btn" id="themeModeDarkBtn" data-theme-mode="dark" role="radio" aria-checked="false">
+                  <span class="material-symbols-outlined icon-md">dark_mode</span>
+                  <div class="theme-mode-text">
+                    <span class="theme-mode-label">Dark</span>
+                    <span class="theme-mode-sub">Deep obsidian</span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div class="appearance-divider"></div>
+
+            <div class="appearance-group">
+              <div class="appearance-group-header">
+                <div>
+                  <h4 class="appearance-group-title">Accent Color</h4>
+                  <p class="appearance-group-desc">Personalize buttons, active navigation, selection highlights, and focus rings.</p>
+                </div>
+                <span class="color-picker-selected-name" id="activeAccentNameBadge">Blue</span>
+              </div>
+
+              <div class="accent-color-grid" id="settingsAccentGrid" role="radiogroup" aria-label="Accent Color">
+                <button type="button" class="accent-option-btn active" data-accent="blue" data-accent-name="Blue" role="radio" aria-checked="true" style="--accent-swatch: #3b82f6; --accent-swatch-dark: #3b82f6;">
+                  <span class="accent-option-swatch"></span>
+                  <span class="accent-option-label">Blue</span>
+                </button>
+                <button type="button" class="accent-option-btn" data-accent="indigo" data-accent-name="Indigo" role="radio" aria-checked="false" style="--accent-swatch: #6366f1; --accent-swatch-dark: #6366f1;">
+                  <span class="accent-option-swatch"></span>
+                  <span class="accent-option-label">Indigo</span>
+                </button>
+                <button type="button" class="accent-option-btn" data-accent="violet" data-accent-name="Violet" role="radio" aria-checked="false" style="--accent-swatch: #a855f7; --accent-swatch-dark: #a855f7;">
+                  <span class="accent-option-swatch"></span>
+                  <span class="accent-option-label">Violet</span>
+                </button>
+                <button type="button" class="accent-option-btn" data-accent="rose" data-accent-name="Rose" role="radio" aria-checked="false" style="--accent-swatch: #f43f5e; --accent-swatch-dark: #f43f5e;">
+                  <span class="accent-option-swatch"></span>
+                  <span class="accent-option-label">Rose</span>
+                </button>
+                <button type="button" class="accent-option-btn" data-accent="orange" data-accent-name="Orange" role="radio" aria-checked="false" style="--accent-swatch: #f97316; --accent-swatch-dark: #f97316;">
+                  <span class="accent-option-swatch"></span>
+                  <span class="accent-option-label">Orange</span>
+                </button>
+                <button type="button" class="accent-option-btn" data-accent="amber" data-accent-name="Amber" role="radio" aria-checked="false" style="--accent-swatch: #f59e0b; --accent-swatch-dark: #f59e0b;">
+                  <span class="accent-option-swatch"></span>
+                  <span class="accent-option-label">Amber</span>
+                </button>
+                <button type="button" class="accent-option-btn" data-accent="emerald" data-accent-name="Emerald" role="radio" aria-checked="false" style="--accent-swatch: #22c55e; --accent-swatch-dark: #22c55e;">
+                  <span class="accent-option-swatch"></span>
+                  <span class="accent-option-label">Emerald</span>
+                </button>
+                <button type="button" class="accent-option-btn" data-accent="teal" data-accent-name="Teal" role="radio" aria-checked="false" style="--accent-swatch: #14b8a6; --accent-swatch-dark: #14b8a6;">
+                  <span class="accent-option-swatch"></span>
+                  <span class="accent-option-label">Teal</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 1: Password Security -->
+        <div class="settings-panel" id="panelSecurity" role="tabpanel" aria-labelledby="tabSecurityBtn" style="display: none;">
+          <form id="passwordChangeForm" class="settings-form">
+            <div class="form-group">
+              <label class="form-label" for="settingsCurrentPassword">Current Password</label>
+              <input type="password" class="form-input" id="settingsCurrentPassword" placeholder="••••••••" required autocomplete="current-password">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="settingsNewPassword">New Password</label>
+              <input type="password" class="form-input" id="settingsNewPassword" placeholder="At least 6 characters" minlength="6" required autocomplete="new-password">
+              <span class="form-hint">Must be at least 6 characters long.</span>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="settingsConfirmPassword">Confirm New Password</label>
+              <input type="password" class="form-input" id="settingsConfirmPassword" placeholder="Re-enter new password" minlength="6" required autocomplete="new-password">
+            </div>
+            <div class="form-alert error" id="passwordErrorAlert" style="display: none;"></div>
+            <div class="settings-panel-actions">
+              <button type="submit" class="btn-primary" id="btnSubmitPassword">
+                <span class="material-symbols-outlined icon-sm">check</span>
+                <span>Update Password</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Panel 2: Two-Factor Authentication -->
+        <div class="settings-panel" id="panelTotp" role="tabpanel" aria-labelledby="tabTotpBtn" style="display: none;">
+          <!-- Sub-view A: 2FA Disabled View -->
+          <div class="totp-view" id="totpDisabledView">
+            <div class="totp-card">
+              <div class="totp-card-header">
+                <div class="totp-icon-wrap neutral">
+                  <span class="material-symbols-outlined">shield</span>
+                </div>
+                <div>
+                  <h4 class="totp-card-title">Two-Factor Authentication is Disabled</h4>
+                  <p class="totp-card-desc">Protect your Altus Cloud storage with an authenticator app (Google Authenticator, Authy, Apple Passwords, or 1Password) each time you sign in.</p>
+                </div>
+              </div>
+              <button type="button" class="btn-primary" id="btnStartTotpSetup">
+                <span class="material-symbols-outlined icon-sm">add_moderator</span>
+                <span>Set Up Two-Factor Auth</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Sub-view B: 2FA Setup Flow -->
+          <div class="totp-view" id="totpSetupView" style="display: none;">
+            <div class="totp-setup-container">
+              <div class="totp-setup-step">
+                <div class="step-badge">1</div>
+                <div class="step-content">
+                  <h5 class="step-title">Scan QR Code</h5>
+                  <p class="step-desc">Open your authenticator app and scan the code below:</p>
+                  <div class="totp-qr-wrap" id="totpQrContainer">
+                    <div class="totp-qr-placeholder">
+                      <span class="material-symbols-outlined icon-lg rotating">progress_activity</span>
+                      <span>Generating QR Code...</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="totp-setup-step">
+                <div class="step-badge">2</div>
+                <div class="step-content">
+                  <h5 class="step-title">Verify 6-Digit Code</h5>
+                  <p class="step-desc">Enter the 6-digit verification code generated by your app:</p>
+                  <form id="totpVerifyForm" class="totp-verify-form">
+                    <div class="totp-verify-row">
+                      <input type="text" class="form-input totp-code-input" id="totpVerifyCodeInput" placeholder="000000" maxlength="6" inputmode="numeric" pattern="[0-9]*" required autocomplete="one-time-code">
+                      <button type="submit" class="btn-primary" id="btnSubmitTotpVerify">
+                        <span class="material-symbols-outlined icon-sm">verified</span>
+                        <span>Activate 2FA</span>
+                      </button>
+                      <button type="button" class="btn-secondary" id="btnCancelTotpSetup">Cancel</button>
+                    </div>
+                    <div class="form-alert error" id="totpVerifyErrorAlert" style="display: none;"></div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-view C: 2FA Enabled View -->
+          <div class="totp-view" id="totpEnabledView" style="display: none;">
+            <div class="totp-active-banner">
+              <span class="material-symbols-outlined icon-lg text-success">check_circle</span>
+              <div class="totp-active-info">
+                <h4 class="totp-active-title">Two-Factor Authentication is Active</h4>
+                <p class="totp-active-desc">Your account is secured. A 6-digit TOTP code is required alongside your password on every sign in.</p>
+              </div>
+            </div>
+
+            <div class="totp-danger-box">
+              <div class="totp-danger-header">
+                <span class="material-symbols-outlined text-danger">warning</span>
+                <div>
+                  <h5 class="totp-danger-title">Disable Two-Factor Authentication</h5>
+                  <p class="totp-danger-desc">This reduces your account security. To disable 2FA, enter your current password below:</p>
+                </div>
+              </div>
+              <form id="totpDisableForm" class="totp-disable-form">
+                <div class="totp-disable-row">
+                  <input type="password" class="form-input" id="totpDisablePasswordInput" placeholder="Current password" required autocomplete="current-password">
+                  <button type="submit" class="btn-primary btn-danger" id="btnSubmitTotpDisable">
+                    <span class="material-symbols-outlined icon-sm">lock_open</span>
+                    <span>Disable 2FA</span>
+                  </button>
+                </div>
+                <div class="form-alert error" id="totpDisableErrorAlert" style="display: none;"></div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" data-close-modal>Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drag & Drop Fullscreen Overlay (Task 5.1) -->
+  <div class="drop-zone-overlay" id="dropZoneOverlay">
+    <div class="drop-zone-box">
+      <span class="material-symbols-outlined drop-zone-icon">upload_file</span>
+      <h3 class="drop-zone-title">Drop files to upload</h3>
+      <p class="drop-zone-dest" id="dropZoneDest">Uploading to <strong id="dropZoneDestName">Home</strong></p>
+    </div>
+  </div>
+
+  <!-- Mobile Action Sheet (Task 5.6) -->
+  <div class="mobile-action-sheet-backdrop" id="mobileSheetBackdrop"></div>
+  <div class="mobile-action-sheet" id="mobileActionSheet" role="dialog" aria-modal="true">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <span class="material-symbols-outlined sheet-item-icon" id="sheetItemIcon">folder</span>
+      <div class="sheet-item-details">
+        <span class="sheet-item-name" id="sheetItemName">Item Name</span>
+        <span class="sheet-item-meta" id="sheetItemMeta">Folder</span>
+      </div>
+    </div>
+    <div class="sheet-actions-list" id="sheetActionsList"></div>
+  </div>
+
+  <!-- Media Preview Modal (Tasks 6.1 - 6.6) -->
+  <div class="preview-backdrop" id="previewModal" role="dialog" aria-modal="true" aria-label="Media Preview">
+    <div class="preview-shell">
+      <!-- Preview Header Bar -->
+      <header class="preview-header">
+        <div class="preview-header-left">
+          <span class="material-symbols-outlined preview-type-icon" id="previewTypeIcon">description</span>
+          <div class="preview-file-meta">
+            <h3 class="preview-filename" id="previewFilename">file.ext</h3>
+            <div class="preview-submeta">
+              <span id="previewFilesize">0 KB</span>
+              <span class="meta-dot">&bull;</span>
+              <span id="previewFileIndex">1 of 1</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center Toolbars (Dynamic per media type) -->
+        <div class="preview-header-center">
+          <!-- Image Zoom Controls (Task 6.2) -->
+          <div class="preview-toolbar-group" id="imageToolbarGroup" style="display: none;">
+            <button class="btn-preview-tool" id="btnZoomOut" title="Zoom Out (-)" aria-label="Zoom Out">
+              <span class="material-symbols-outlined icon-sm">zoom_out</span>
+            </button>
+            <span class="zoom-level-badge" id="zoomLevelBadge">100%</span>
+            <button class="btn-preview-tool" id="btnZoomIn" title="Zoom In (+)" aria-label="Zoom In">
+              <span class="material-symbols-outlined icon-sm">zoom_in</span>
+            </button>
+            <button class="btn-preview-tool" id="btnZoomReset" title="Reset Zoom (0)" aria-label="Reset Zoom">
+              <span class="material-symbols-outlined icon-sm">restart_alt</span>
+            </button>
+            <button class="btn-preview-tool" id="btnZoomFit" title="Fit to Screen (F)" aria-label="Fit to Screen">
+              <span class="material-symbols-outlined icon-sm">fit_screen</span>
+            </button>
+          </div>
+
+          <!-- Code / Text Controls (Task 6.6) -->
+          <div class="preview-toolbar-group" id="codeToolbarGroup" style="display: none;">
+            <button class="btn-preview-tool" id="btnToggleMarkdown" title="View Markdown source (P)" aria-label="View Markdown source (P)" style="display: none;">
+              <span class="material-symbols-outlined icon-sm" id="toggleMarkdownIcon">code</span>
+              <span class="tool-label" id="toggleMarkdownLabel">Source</span>
+            </button>
+            <button class="btn-preview-tool" id="btnToggleWrap" title="Toggle Word Wrap (W)" aria-label="Toggle Word Wrap" aria-pressed="false">
+              <span class="material-symbols-outlined icon-sm">wrap_text</span>
+              <span class="tool-label">Wrap</span>
+            </button>
+            <button class="btn-preview-tool" id="btnCopyCode" title="Copy to Clipboard" aria-label="Copy to Clipboard">
+              <span class="material-symbols-outlined icon-sm" id="copyCodeIcon">content_copy</span>
+              <span class="tool-label" id="copyCodeLabel">Copy</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Action Controls -->
+        <div class="preview-header-right">
+          <button class="btn-preview-tool" id="btnPreviewFavorite" title="Toggle Favorite" aria-label="Toggle Favorite">
+            <span class="material-symbols-outlined icon-sm icon-outline" id="previewFavoriteIcon">star_border</span>
+          </button>
+          <button class="btn-preview-tool" id="btnPreviewNewTab" title="Open in New Tab" aria-label="Open in New Tab">
+            <span class="material-symbols-outlined icon-sm">open_in_new</span>
+          </button>
+          <button class="btn-preview-tool" id="btnPreviewDownload" title="Download File" aria-label="Download File">
+            <span class="material-symbols-outlined icon-sm">download</span>
+          </button>
+          <button class="btn-preview-tool close-btn" id="btnPreviewClose" title="Close Preview (Esc)" aria-label="Close Preview">
+            <span class="material-symbols-outlined icon-sm">close</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Preview Body Container -->
+      <div class="preview-body" id="previewBody">
+        <!-- Navigation Prev / Next Chevrons -->
+        <button class="preview-nav-chevron prev" id="previewNavPrev" aria-label="Previous item (Left Arrow)">
+          <span class="material-symbols-outlined">chevron_left</span>
+        </button>
+        <button class="preview-nav-chevron next" id="previewNavNext" aria-label="Next item (Right Arrow)">
+          <span class="material-symbols-outlined">chevron_right</span>
+        </button>
+
+        <!-- Preview Content Stage -->
+        <div class="preview-stage" id="previewStage">
+          <!-- Dynamic Content rendered via JS -->
+        </div>
+      </div>
+
+      <!-- Preview Status / Info Bar (bottom) -->
+      <footer class="preview-footer" id="previewFooter">
+        <div class="preview-footer-info" id="previewFooterInfo"></div>
+        <div class="preview-footer-shortcuts">
+          <span class="shortcut-tip"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> Navigate</span>
+          <span class="shortcut-tip"><kbd>Esc</kbd> Close</span>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Auth Screen Modal / Overlay (Shown when unauthenticated) -->
+  <div class="modal-backdrop" id="authOverlay" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width: 380px;">
+      <div class="modal-header">
+        <div class="brand-logo">
+          <div class="brand-icon">
+            <span class="material-symbols-outlined">cloud</span>
+          </div>
+          <span>Sign In to Altus</span>
+        </div>
+      </div>
+      <form id="authLoginForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="authUsernameInput">Username</label>
+            <input type="text" class="form-input" id="authUsernameInput" required autocomplete="username" placeholder="user">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="authPasswordInput">Password</label>
+            <input type="password" class="form-input" id="authPasswordInput" required autocomplete="current-password" placeholder="••••••••">
+          </div>
+          <div class="form-group" id="totpGroup" style="display: none;">
+            <label class="form-label" for="authTotpInput">2FA Security Code</label>
+            <input type="text" class="form-input" id="authTotpInput" placeholder="6-digit code" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+            <button type="button" class="btn-secondary" id="authRestartBtn">Back to password</button>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn-primary" style="width: 100%; justify-content: center;" id="authSubmitBtn">
+            <span>Sign In</span>
+            <span class="material-symbols-outlined icon-md">arrow_forward</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- QR Code Generator for TOTP 2FA -->
+  <script src="assets/js/qrcode.min.js?v=7.1.14"></script>
+  <!-- Markdown Renderer for File Preview -->
+  <script src="assets/js/altus-markdown.js?v=7.2.0"></script>
+  <!-- Core Altus State Manager Script -->
+  <script src="enClose.js"></script><script src="inbox.js"></script><script src="mobile.js?v=2"></script>
+</body>
+</html>

@@ -1,0 +1,437 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 54;
+	objects = {
+
+
+B00000000000000000000001 /* AltusShare */ = {isa = PBXNativeTarget; name = AltusShare; productName = AltusShare; productReference = B00000000000000000000002; productType = "com.apple.product-type.app-extension"; buildConfigurationList = B00000000000000000000003; buildPhases = (B00000000000000000000004,); buildRules = (); dependencies = (); };
+B00000000000000000000002 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = AltusShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+B00000000000000000000003 = {isa = XCConfigurationList; buildConfigurations = (B00000000000000000000005,B00000000000000000000006,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+B00000000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B00000000000000000000007,B00000000000000000000008,); runOnlyForDeploymentPostprocessing = 0; };
+B00000000000000000000007 = {isa = PBXBuildFile; fileRef = A17200000000000000000004; };
+B00000000000000000000008 = {isa = PBXBuildFile; fileRef = B00000000000000000000009; };
+B00000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Share/ShareController.swift; sourceTree = SOURCE_ROOT; };
+B00000000000000000000010 = {isa = PBXBuildFile; fileRef = B00000000000000000000002; settings = {ATTRIBUTES = (RemoveHeadersOnCopy,); }; };
+B00000000000000000000011 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (B00000000000000000000010,); name = "Embed Share Extension"; runOnlyForDeploymentPostprocessing = 0; };
+B00000000000000000000012 = {isa = PBXTargetDependency; target = B00000000000000000000001; targetProxy = B00000000000000000000013; };
+B00000000000000000000013 = {isa = PBXContainerItemProxy; containerPortal = 9622CA0A214867C4000FEAF1; proxyType = 1; remoteGlobalIDString = B00000000000000000000001; remoteInfo = AltusShare; };
+B00000000000000000000005 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {CODE_SIGN_ENTITLEMENTS = Share/Share.entitlements; INFOPLIST_FILE = Share/Info.plist; APPLICATION_EXTENSION_API_ONLY = YES; SKIP_INSTALL = YES; PRODUCT_NAME = AltusShare; PRODUCT_BUNDLE_IDENTIFIER = app.altus.cloud.share; TARGETED_DEVICE_FAMILY = "1,2"; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; }; };
+B00000000000000000000006 = {isa = XCBuildConfiguration; name = Release; buildSettings = {CODE_SIGN_ENTITLEMENTS = Share/Share.entitlements; INFOPLIST_FILE = Share/Info.plist; APPLICATION_EXTENSION_API_ONLY = YES; SKIP_INSTALL = YES; PRODUCT_NAME = AltusShare; PRODUCT_BUNDLE_IDENTIFIER = app.altus.cloud.share; TARGETED_DEVICE_FAMILY = "1,2"; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; }; };
+
+
+C10000000000000000000001 /* AltusTests */ = {isa = PBXNativeTarget; name = AltusTests; productName = AltusTests; productReference = C10000000000000000000002; productType = "com.apple.product-type.bundle.unit-test"; buildConfigurationList = C10000000000000000000003; buildPhases = (C10000000000000000000004,); buildRules = (); dependencies = (C10000000000000000000009,); };
+C10000000000000000000002 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = AltusTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+C10000000000000000000003 = {isa = XCConfigurationList; buildConfigurations = (C10000000000000000000005,C10000000000000000000006,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+C10000000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (C10000000000000000000007,); runOnlyForDeploymentPostprocessing = 0; };
+C10000000000000000000007 = {isa = PBXBuildFile; fileRef = C10000000000000000000008; };
+C10000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/OfflineLibraryTests.swift; sourceTree = SOURCE_ROOT; };
+C10000000000000000000009 = {isa = PBXTargetDependency; target = 9622CA11214867C4000FEAF1; targetProxy = C10000000000000000000010; };
+C10000000000000000000010 = {isa = PBXContainerItemProxy; containerPortal = 9622CA0A214867C4000FEAF1; proxyType = 1; remoteGlobalIDString = 9622CA11214867C4000FEAF1; remoteInfo = Altus; };
+C10000000000000000000005 = {isa = XCBuildConfiguration; name = Debug; buildSettings = { GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = AltusTests; PRODUCT_BUNDLE_IDENTIFIER = app.altus.cloud.tests; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Altus.app/Altus"; BUNDLE_LOADER = "$(TEST_HOST)"; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; TARGETED_DEVICE_FAMILY = "1,2"; }; };
+C10000000000000000000006 = {isa = XCBuildConfiguration; name = Release; buildSettings = { GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = AltusTests; PRODUCT_BUNDLE_IDENTIFIER = app.altus.cloud.tests; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Altus.app/Altus"; BUNDLE_LOADER = "$(TEST_HOST)"; SWIFT_VERSION = 5.0; IPHONEOS_DEPLOYMENT_TARGET = 17.0; TARGETED_DEVICE_FAMILY = "1,2"; }; };
+
+/* Begin PBXBuildFile section */
+		A17400000000000000000002 /* www in Resources */ = {isa = PBXBuildFile; fileRef = A17400000000000000000001 /* www */; };
+		9622CA16214867C4000FEAF1 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9622CA15214867C4000FEAF1 /* AppDelegate.swift */; };
+		9622CA18214867C4000FEAF1 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9622CA17214867C4000FEAF1 /* MainViewController.swift */; };
+		9622CA1B214867C4000FEAF1 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 9622CA19214867C4000FEAF1 /* Main.storyboard */; };
+		9622CA1D214867C6000FEAF1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9622CA1C214867C6000FEAF1 /* Assets.xcassets */; };
+		9622CA20214867C6000FEAF1 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 9622CA1E214867C6000FEAF1 /* LaunchScreen.storyboard */; };
+		E213D2752E512CBE00EC4E73 /* Logger.swift in Sources */ = {isa = PBXBuildFile; fileRef = E213D2742E512CBE00EC4E73 /* Logger.swift */; };
+		E23D1DB12D0B041F0035B2EA /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E23D1DB02D0B041F0035B2EA /* SceneDelegate.swift */; };
+		E277752A2D0BDEF600E5047D /* ExternalDisplayViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E27775292D0BDEF600E5047D /* ExternalDisplayViewController.swift */; };
+A17300000000000000000000 = {isa = PBXBuildFile; fileRef = A17200000000000000000000; };
+A17300000000000000000001 = {isa = PBXBuildFile; fileRef = A17200000000000000000001; };
+A17300000000000000000002 = {isa = PBXBuildFile; fileRef = A17200000000000000000002; };
+A17300000000000000000003 = {isa = PBXBuildFile; fileRef = A17200000000000000000003; };
+A17300000000000000000005 = {isa = PBXBuildFile; fileRef = A17200000000000000000005; };
+A17300000000000000000004 = {isa = PBXBuildFile; fileRef = A17200000000000000000004; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A17400000000000000000001 /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
+		9622CA12214867C4000FEAF1 /* Altus.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Altus.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9622CA15214867C4000FEAF1 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		9622CA17214867C4000FEAF1 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
+		9622CA1A214867C4000FEAF1 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
+		9622CA1C214867C6000FEAF1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9622CA1F214867C6000FEAF1 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
+		9622CA21214867C6000FEAF1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		E213D2742E512CBE00EC4E73 /* Logger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logger.swift; sourceTree = "<group>"; };
+		E23D1DB02D0B041F0035B2EA /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		E27775292D0BDEF600E5047D /* ExternalDisplayViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalDisplayViewController.swift; sourceTree = "<group>"; };
+A17200000000000000000000 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AltusController.swift; sourceTree = "<group>"; };
+A17200000000000000000001 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AltusSession.swift; sourceTree = "<group>"; };
+A17200000000000000000002 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineLibrary.swift; sourceTree = "<group>"; };
+A17200000000000000000003 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Playback.swift; sourceTree = "<group>"; };
+A17200000000000000000005 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoriteDownloads.swift; sourceTree = "<group>"; };
+A17200000000000000000004 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedInbox.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		9622CA0F214867C4000FEAF1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		9622CA09214867C4000FEAF1 = {
+			isa = PBXGroup;
+			children = (
+C10000000000000000000008,
+B00000000000000000000009,
+				9622CA14214867C4000FEAF1 /* Altus */,
+				9622CA13214867C4000FEAF1 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		9622CA13214867C4000FEAF1 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				C10000000000000000000002,
+B00000000000000000000002,
+				9622CA12214867C4000FEAF1 /* Altus.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9622CA14214867C4000FEAF1 /* Altus */ = {
+			isa = PBXGroup;
+			children = (
+				A17400000000000000000001 /* www */,
+				A17200000000000000000000,
+				A17200000000000000000001,
+				A17200000000000000000002,
+				A17200000000000000000003,
+				A17200000000000000000005,
+				A17200000000000000000004,
+				9622CA15214867C4000FEAF1 /* AppDelegate.swift */,
+				E23D1DB02D0B041F0035B2EA /* SceneDelegate.swift */,
+				9622CA17214867C4000FEAF1 /* MainViewController.swift */,
+				E27775292D0BDEF600E5047D /* ExternalDisplayViewController.swift */,
+				E213D2742E512CBE00EC4E73 /* Logger.swift */,
+				9622CA1E214867C6000FEAF1 /* LaunchScreen.storyboard */,
+				9622CA19214867C4000FEAF1 /* Main.storyboard */,
+				9622CA1C214867C6000FEAF1 /* Assets.xcassets */,
+				9622CA21214867C6000FEAF1 /* Info.plist */,
+			);
+			path = Altus;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		9622CA11214867C4000FEAF1 /* Altus */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9622CA24214867C6000FEAF1 /* Build configuration list for PBXNativeTarget "Altus" */;
+			buildPhases = (
+				9622CA0E214867C4000FEAF1 /* Sources */,
+				9622CA0F214867C4000FEAF1 /* Frameworks */,
+				9622CA10214867C4000FEAF1 /* Resources */,
+B00000000000000000000011,
+			);
+			buildRules = (
+			);
+			dependencies = (
+B00000000000000000000012,
+			);
+			name = Altus;
+			productName = Altus;
+			productReference = 9622CA12214867C4000FEAF1 /* Altus.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		9622CA0A214867C4000FEAF1 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 0940;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					9622CA11214867C4000FEAF1 = {
+						CreatedOnToolsVersion = 9.4.1;
+						LastSwiftMigration = 1530;
+					};
+				};
+			};
+			buildConfigurationList = 9622CA0D214867C4000FEAF1 /* Build configuration list for PBXProject "Altus" */;
+			compatibilityVersion = "Xcode 9.3";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 9622CA09214867C4000FEAF1;
+			productRefGroup = 9622CA13214867C4000FEAF1 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+C10000000000000000000001,
+B00000000000000000000001,
+				9622CA11214867C4000FEAF1 /* Altus */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		9622CA10214867C4000FEAF1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9622CA20214867C6000FEAF1 /* LaunchScreen.storyboard in Resources */,
+				A17400000000000000000002 /* www in Resources */,
+				9622CA1D214867C6000FEAF1 /* Assets.xcassets in Resources */,
+				9622CA1B214867C4000FEAF1 /* Main.storyboard in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		9622CA0E214867C4000FEAF1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E213D2752E512CBE00EC4E73 /* Logger.swift in Sources */,
+				9622CA18214867C4000FEAF1 /* MainViewController.swift in Sources */,
+				A17300000000000000000000,
+				A17300000000000000000001,
+				A17300000000000000000002,
+				A17300000000000000000003,
+				A17300000000000000000005,
+				A17300000000000000000004,
+				9622CA16214867C4000FEAF1 /* AppDelegate.swift in Sources */,
+				E277752A2D0BDEF600E5047D /* ExternalDisplayViewController.swift in Sources */,
+				E23D1DB12D0B041F0035B2EA /* SceneDelegate.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		9622CA19214867C4000FEAF1 /* Main.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				9622CA1A214867C4000FEAF1 /* Base */,
+			);
+			name = Main.storyboard;
+			sourceTree = "<group>";
+		};
+		9622CA1E214867C6000FEAF1 /* LaunchScreen.storyboard */ = {
+			isa = PBXVariantGroup;
+			children = (
+				9622CA1F214867C6000FEAF1 /* Base */,
+			);
+			name = LaunchScreen.storyboard;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		9622CA22214867C6000FEAF1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		9622CA23214867C6000FEAF1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		9622CA25214867C6000FEAF1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				CODE_SIGN_ENTITLEMENTS = Altus/Altus.entitlements;
+				INFOPLIST_FILE = Altus/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Altus;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.altus.cloud;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		9622CA26214867C6000FEAF1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				CODE_SIGN_ENTITLEMENTS = Altus/Altus.entitlements;
+				INFOPLIST_FILE = Altus/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Altus;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.altus.cloud;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		9622CA0D214867C4000FEAF1 /* Build configuration list for PBXProject "Altus" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9622CA22214867C6000FEAF1 /* Debug */,
+				9622CA23214867C6000FEAF1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9622CA24214867C6000FEAF1 /* Build configuration list for PBXNativeTarget "Altus" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9622CA25214867C6000FEAF1 /* Debug */,
+				9622CA26214867C6000FEAF1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 9622CA0A214867C4000FEAF1 /* Project object */;
+}

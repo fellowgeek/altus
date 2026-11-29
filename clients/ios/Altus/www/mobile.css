@@ -1,0 +1,141 @@
+#authOverlay .form-input { -webkit-user-select: text; user-select: text; font-size: max(16px, 1rem); }
+#authOverlay button { min-height: 48px; }
+#serverError { color: var(--color-danger); }
+#mobileOfflineStatus {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+.mobile-inbox { width: min(92vw, 32rem); margin: auto; color: var(--color-text-primary); background: var(--color-bg-surface); border: 1px solid var(--color-border); }
+.mobile-inbox:not([open]), #newActionMenu button[hidden] { display: none; }
+.mobile-inbox::backdrop { background: rgb(15 23 42 / 50%); }
+.mobile-inbox .modal-body { max-height: 60dvh; overflow: auto; }
+.mobile-inbox .inbox-item { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-2); }
+.inbox-item span { flex: 1; overflow-wrap: anywhere; }
+.mobile-inbox button { min-height: 48px; }
+
+/* UIKit owns light and dark appearance throughout the mobile app. */
+#themeToggleBtn, #manualThemeSettings, #manualThemeSettings + .appearance-divider {
+  display: none;
+}
+#mobileOfflineBanner {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-primary);
+  background: var(--color-bg-subtle);
+  font-size: var(--text-xs);
+}
+.offline-file-status { font-size: 1rem; color: var(--color-text-secondary); }
+.inbox-item progress { width: 25%; accent-color: var(--color-accent); }
+.inbox-item [hidden] { display: none; }
+
+@media (max-width: 767px) {
+  :is(button, select, input:not([type="checkbox"], [type="range"], [type="hidden"])) {
+    min-height: 48px;
+    min-width: 48px;
+  }
+  .files-list-table :is(th, td):nth-child(2) { display: table-cell; }
+  .file-name, .table-file-name { overflow-wrap: anywhere; }
+}
+
+/* Keep the chrome to one row until search is requested. */
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--space-12);
+  gap: 0;
+  padding: 0 var(--space-2);
+}
+.header-left, .header-right, .breadcrumbs-nav { gap: 0; }
+.breadcrumbs-nav { padding: 0; }
+.header-right { margin-left: auto; }
+.header-search[hidden], .view-toggle-btn.active { display: none; }
+.header-search:not([hidden]) {
+  display: block;
+  order: 1;
+  flex: 0 0 100%;
+  max-width: none;
+  padding-bottom: var(--space-2);
+}
+.header-search input { font-size: max(16px, 1rem); }
+.view-toggle-group { background: none; border: 0; padding: 0; }
+.app-header :is(.mobile-menu-toggle, .btn-icon-subtle, .view-toggle-btn, .sort-select-wrap, .breadcrumb-item:first-child) {
+  width: var(--space-12);
+  height: var(--space-12);
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+.app-header .material-symbols-outlined { font-size: 19px; }
+#searchToggle[aria-expanded="true"] { color: var(--color-accent); }
+.sort-select-wrap select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+.sort-select-wrap .sort-icon { position: static; }
+.sort-select-wrap:focus-within { outline: 2px solid var(--color-accent); }
+
+.app-content { padding: var(--space-3); gap: var(--space-4); }
+.content-section, .folders-grid, .files-grid { gap: var(--space-2); }
+.folders-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); }
+.folder-card { min-width: 0; padding: 0 0 0 var(--space-2); border-radius: var(--radius-md); }
+.folder-card-main { min-height: var(--space-12); gap: var(--space-1-5); }
+.folder-icon { font-size: 20px; }
+.folder-name { font-weight: 500; }
+.folder-menu-btn { width: var(--space-12); height: var(--space-12); opacity: 1; }
+.favorite-mark { color: var(--color-warning); font-size: 14px; }
+
+.files-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 6rem), 1fr)); }
+.file-card { min-width: 0; border-radius: var(--radius-md); }
+.file-thumb-wrap { height: 4.5rem; }
+.file-type-icon { font-size: 30px; }
+.file-card-body { padding: var(--space-1-5) var(--space-2); }
+.file-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.file-card .file-menu-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--space-12);
+  height: var(--space-12);
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: var(--space-1);
+  background: none;
+}
+.file-menu-btn .material-symbols-outlined,
+.file-thumb-wrap .offline-file-status,
+.file-card > .favorite-mark {
+  padding: var(--space-0-5);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-surface);
+  font-size: 16px;
+}
+.file-card > .favorite-mark { position: absolute; top: var(--space-1); left: var(--space-1); z-index: 1; }
+.file-thumb-wrap .offline-file-status { position: absolute; bottom: var(--space-1); left: var(--space-1); }
+.files-list-table { width: 100%; table-layout: fixed; }
+.files-list-table :is(th, td):nth-child(2) { display: table-cell; }
+.files-list-table :is(th, td):nth-child(n+3):nth-child(-n+5) { display: none; }
+.files-list-table td { padding: 0 var(--space-2); height: var(--space-12); }
+.files-list-table .table-actions-cell { padding: 0; }
+.table-actions-cell .file-menu-btn { width: var(--space-12); height: var(--space-12); }
+.table-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-info-summary { padding: var(--space-2) var(--space-3); font-size: var(--text-xs); color: var(--color-text-secondary); }
+.sidebar-nav, .nav-tree-group, .sidebar-tree-branch, .sidebar-tree-children, .sidebar-folder-tree { gap: 0; }
+.sidebar-tree-node { padding-block: 0; }
+.sidebar-folder-tree { margin-block: 0; }
+.sidebar-tree-btn { padding-block: var(--space-1); }
+@media (min-width: 768px) {
+  .files-grid { grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); }
+  .file-thumb-wrap { height: 5rem; }
+}
+
+#fileContextMenu { width: min(16rem, calc(100vw - 1rem)); }
+.file-info-summary { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
+.file-info-name { font-size: var(--text-sm); color: var(--color-text-primary); }
