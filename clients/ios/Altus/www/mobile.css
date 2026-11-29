@@ -196,7 +196,7 @@
 #newActionMenu .dropdown-item { min-height: var(--space-12); }
 
 /* Carry the selected palette to the screen edges while keeping controls clear of system gestures. */
-body { background: var(--color-bg-sidebar); }
+body, .app-header { background-color: var(--color-bg-sidebar); }
 .app-container {
   margin-top: env(safe-area-inset-top);
   height: calc(100dvh - env(safe-area-inset-top));

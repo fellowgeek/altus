@@ -134,10 +134,16 @@ final class FavoriteDownloads: NSObject, @preconcurrency URLSessionDownloadDeleg
             if [408, 429].contains(http.statusCode) || (500..<600).contains(http.statusCode) {
                 throw URLError(.resourceUnavailable)
             }
-            guard http.statusCode == 200,
-                  http.value(forHTTPHeaderField: "Content-Disposition")?.hasPrefix("attachment") == true,
-                  try location.resourceValues(forKeys: [.fileSizeKey]).fileSize == item.size else {
-                throw MobileError.message("The server did not return the complete file.")
+            guard http.statusCode == 200 else {
+                throw MobileError.message("The server returned HTTP \(http.statusCode).")
+            }
+            guard http.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") == true else {
+                throw MobileError.message("The server response did not identify the download as a file attachment.")
+            }
+            let received = try location.resourceValues(forKeys: [.fileSizeKey]).fileSize
+            guard let received else { throw MobileError.message("Could not read the downloaded file size.") }
+            guard received == item.size else {
+                throw MobileError.message("Received \(received.formatted()) bytes. Expected \(item.size.formatted()) bytes.")
             }
             let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
             let destination = support.appendingPathComponent(item.library).appendingPathComponent(item.filename)

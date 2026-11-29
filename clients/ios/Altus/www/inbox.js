@@ -1,100 +1,111 @@
 'use strict';
 
 function installAltusInbox(mobile, call) {
-  const link = document.createElement('button');
-  link.className = 'dropdown-item';
-  link.hidden = true;
-  document.getElementById('actionUploadFile').after(link);
-  link.onclick = () => mobile.openInbox();
+  const app = () => window.Altus;
+  const report = error => app()?.showToast(error.message || 'Upload failed', 'error');
+  let work = Promise.resolve();
+  let progressBar = null;
+  let activeID = null;
 
-  const dialog = document.createElement('dialog');
-  dialog.className = 'modal-card mobile-inbox';
-  dialog.setAttribute('aria-labelledby', 'inboxTitle');
-  dialog.innerHTML = `<div class="modal-header"><h2 id="inboxTitle">Upload to Altus</h2></div>
-    <div class="modal-body"><p id="inboxAccount"></p>
-    <label class="form-label" for="inboxDestination">Destination folder</label>
-    <select id="inboxDestination" class="form-input"></select>
-    <div id="inboxItems"></div><p role="status" id="inboxMessage"></p></div>
-    <div class="modal-footer"><button class="btn-secondary" id="inboxClose">Close</button></div>`;
-  document.body.append(dialog);
-  const select = dialog.querySelector('select');
-  const list = dialog.querySelector('#inboxItems');
-  const message = dialog.querySelector('#inboxMessage');
-  dialog.querySelector('#inboxClose').onclick = () => dialog.close();
-
-  const transfers = new Map();
-  mobile.uploadProgress = (id, fraction) => {
-    if (!transfers.has(id)) return;
-    transfers.set(id, fraction);
-    const indicator = list.querySelector(`progress[data-transfer="${CSS.escape(id)}"]`);
-    if (indicator) indicator.value = fraction;
-  };
-
-  async function refresh() {
-    const { items } = await call('inbox');
-    link.hidden = !items.length;
-    link.textContent = 'Shared files (' + items.length + ')';
-    list.replaceChildren();
-    for (const item of items) {
-      const row = document.createElement('div');
-      row.className = 'inbox-item';
-      const label = document.createElement('span');
-      label.textContent = item.name;
-      row.append(label);
-      const active = transfers.has(item.id);
-      const progress = document.createElement('progress');
-      progress.setAttribute('aria-label', 'Uploading ' + item.name);
-      progress.max = 1;
-      progress.value = transfers.get(item.id) || 0;
-      progress.hidden = !active;
-      progress.dataset.transfer = item.id;
-      row.append(progress);
-      for (const [action, title] of [['upload', 'Upload'], ['discard', 'Discard'], ['cancelUpload', 'Cancel']]) {
-        const button = document.createElement('button');
-        button.className = action === 'upload' ? 'btn-primary' : 'btn-secondary';
-        button.textContent = title;
-        button.hidden = action === 'cancelUpload' ? !active : active;
-        button.disabled = action === 'upload' && mobile.offline;
-        button.onclick = async () => {
-          button.disabled = true;
-          try {
-            if (action === 'cancelUpload') { await call(action, { id: item.id }); return; }
-            if (action === 'upload') {
-              transfers.set(item.id, 0);
-              message.textContent = 'Uploading ' + item.name + '…';
-            }
-            const folder = Number(select.value);
-            const operation = call(action, { id: item.id, folder });
-            if (action === 'upload') void refresh();
-            await operation;
-            message.textContent = action === 'upload' ? item.name + ' uploaded.' : item.name + ' discarded.';
-            if (action === 'upload') await window.Altus.fetchCurrentFolder();
-          } catch (error) {
-            message.textContent = action === 'upload' ? error.message + ' Check the destination before retrying.' : error.message;
-          } finally {
-            if (action !== 'cancelUpload') {
-              transfers.delete(item.id);
-              await refresh();
-            }
-          }
-        };
-        row.append(button);
-      }
-      list.append(row);
-    }
-    return items.length;
+  function menuAction(label, action) {
+    const button = document.createElement('button');
+    button.className = 'dropdown-item';
+    button.textContent = label;
+    button.hidden = true;
+    document.getElementById('actionUploadFile').after(button);
+    button.onclick = () => {
+      const folder = app().state.currentFolderId;
+      enqueue(() => process(action, folder));
+    };
+    return button;
   }
-  mobile.openInbox = async () => {
-    const app = window.Altus;
-    if (!app?.state.user) return;
-    select.replaceChildren(new Option('Home', '0'));
-    for (const folder of app.state.allFolders) select.add(new Option(folder.PATH || folder.NAME, folder.ID));
-    select.value = String(app.state.currentFolderId || 0);
-    dialog.querySelector('#inboxAccount').textContent = app.state.user.username + ' · ' + mobile.server;
-    message.textContent = '';
-    if (await refresh() && !dialog.open) dialog.showModal();
+
+  const shared = menuAction('Upload shared files here', 'shared');
+  const retry = menuAction('Retry uploads', 'retry');
+
+  // Serialize batches as well as individual files. Picker dismissal and returning
+  // to the app can both signal the same inbox update.
+  function enqueue(operation) {
+    work = work.then(operation).catch(report);
+    return work;
+  }
+
+  mobile.uploadProgress = (id, fraction) => {
+    if (id === activeID && progressBar) progressBar.style.transform = 'scaleX(' + fraction + ')';
   };
+
+  function updateActions(items) {
+    const sharedCount = items.filter(item => item.folder == null).length;
+    shared.hidden = !sharedCount;
+    shared.textContent = 'Upload shared files here (' + sharedCount + ')';
+    retry.hidden = !items.some(item => item.attempted);
+  }
+
+  async function process(action, folder) {
+    const ui = app();
+    if (!ui?.state.user) return;
+    const { items } = await call('inbox');
+    updateActions(items);
+    const files = items.filter(item => {
+      if (action === 'shared') return item.folder == null;
+      return item.folder != null && Boolean(item.attempted) === (action === 'retry');
+    });
+    if (!files.length) return;
+    if (mobile.offline) {
+      ui.showToast('Uploads are waiting for a connection.', 'info');
+      return;
+    }
+
+    const list = ui.dom.uploadQueueList;
+    list.replaceChildren();
+    ui.dom.uploadQueueWidget.classList.add('visible');
+    list.style.display = 'flex';
+    let completed = 0;
+    const user = ui.state.user;
+    for (const [index, file] of files.entries()) {
+      if (!ui.state.user || ui.state.user.id !== user.id) break;
+      ui.dom.uploadQueueTitleText.textContent = 'Uploading ' + (index + 1) + ' of ' + files.length;
+      const row = ui.createQueueItemDOM(file);
+      list.prepend(row);
+      activeID = file.id;
+      progressBar = row.querySelector('.upload-progress-bar');
+      const icon = row.querySelector('.upload-item-status-icon');
+      const cancel = document.createElement('button');
+      cancel.className = 'btn-icon-subtle';
+      cancel.textContent = 'Cancel';
+      cancel.setAttribute('aria-label', 'Cancel upload of ' + file.name);
+      cancel.onclick = () => call('cancelUpload', { id: file.id }).catch(report);
+      row.querySelector('.upload-queue-item-info').append(cancel);
+      try {
+        await call('upload', { id: file.id, folder: file.folder ?? folder });
+        completed++;
+        progressBar.style.transform = 'scaleX(1)';
+        progressBar.classList.add('complete');
+        icon.textContent = 'check_circle';
+        icon.classList.add('success');
+      } catch (error) {
+        progressBar.classList.add('failed');
+        icon.textContent = 'error';
+        icon.classList.add('error');
+        icon.title = error.message;
+        ui.showToast(file.name + ' · ' + error.message, 'error');
+      } finally {
+        cancel.remove();
+        icon.classList.remove('pending');
+        activeID = null;
+        progressBar = null;
+      }
+    }
+    ui.dom.uploadQueueTitleText.textContent = completed + ' of ' + files.length + ' uploaded';
+    if (completed) {
+      void ui.refreshStorageUsage();
+      await ui.fetchCurrentFolder();
+    }
+    updateActions((await call('inbox')).items);
+  }
+
+  mobile.openInbox = () => enqueue(() => process('automatic'));
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) mobile.openInbox().catch(error => window.Altus?.showToast(error.message, 'error'));
+    if (!document.hidden) mobile.openInbox();
   });
 }

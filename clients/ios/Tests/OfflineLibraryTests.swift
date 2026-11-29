@@ -60,6 +60,29 @@ final class OfflineLibraryTests: XCTestCase {
         XCTAssertTrue(library.transferLogs.isEmpty)
     }
 
+    func testFavoriteErrorsIdentifyCurrentAndHistoricalFiles() throws {
+        let library = try OfflineLibrary()
+        defer { library.purge() }
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                              appropriateFor: nil, create: false).appendingPathComponent(library.name)
+        let manifest = root.appendingPathComponent("library.json")
+        let row: LibraryRow = ["ID": 721, "NAME": "Track.mp3", "PATH": "Music/Track.mp3", "SIZE": 4096, "MTIME": 1]
+        try JSONSerialization.data(withJSONObject: ["files": [row]]).write(to: manifest)
+        library.recordError("Favorite download · #721", "Earlier error")
+        let restored = try OfflineLibrary(restoring: library.name)
+        XCTAssertEqual(restored.transferLogs.first?["filePath"] as? String, "Music/Track.mp3")
+        XCTAssertEqual(restored.transferLogs.first?["currentDetails"] as? Bool, true)
+        NotificationCenter.default.post(name: FavoriteDownloads.completed, object: library.name,
+            userInfo: ["id": 721, "version": "1-4096", "error": "Transfer failed"])
+        try JSONSerialization.data(withJSONObject: ["files": []]).write(to: manifest)
+        let logs = try OfflineLibrary(restoring: library.name).transferLogs
+        XCTAssertEqual(logs.count, 2)
+        XCTAssertEqual(logs[0]["filePath"] as? String, "Music/Track.mp3")
+        XCTAssertEqual(logs[0]["fileSize"] as? Int, 4096)
+        XCTAssertNil(logs[0]["currentDetails"])
+        XCTAssertNil(logs[1]["filePath"])
+    }
+
     func testScannedPagesAreStagedAsOnePDF() throws {
         let sizes = [CGSize(width: 100, height: 200), CGSize(width: 180, height: 100)]
         let id = try ScannedDocument.stage(pageCount: sizes.count) { index in
@@ -91,6 +114,22 @@ final class OfflineLibraryTests: XCTestCase {
         let library = try OfflineLibrary(restoring: name)
         XCTAssertEqual(library.availability(for: [1, 2, 3]), ["1": "Available offline", "2": "Download pending"])
         XCTAssertEqual(try Data(contentsOf: XCTUnwrap(library.localURL(1))), Data("one".utf8))
+    }
+
+    func testPickedFileKeepsItsDestinationUntilUploaded() throws {
+        let library = try OfflineLibrary()
+        defer { library.purge() }
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: source) }
+        try Data("selected".utf8).write(to: source)
+        let target = SharedInbox.Destination(library: library.name, folder: 72)
+        let id = try SharedInbox.stage(source, suggestedName: "Notes.txt", destination: target)
+        let queued = try XCTUnwrap(SharedInbox.list(library: library.name).first { $0["id"] as? String == id })
+        XCTAssertEqual(queued["folder"] as? Int, 72)
+        XCTAssertEqual(queued["name"] as? String, "Notes.txt")
+        XCTAssertEqual(queued["attempted"] as? Bool, false)
+        XCTAssertFalse(try SharedInbox.list(library: "another library").contains { $0["id"] as? String == id })
+        XCTAssertEqual(try Data(contentsOf: SharedInbox.file(id)), Data("selected".utf8))
     }
 
     func testIncomingFilesWithMatchingNamesRemainDistinct() throws {

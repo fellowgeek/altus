@@ -65,6 +65,7 @@
         profile = result.user || result.body?.data?.user;
         window.AltusMobile.syncStatus(offline ? 'Offline · Favorites on this device' : 'Updating Favorites…');
         await window.Altus.fetchCurrentFolder();
+        if (!offline) await window.AltusMobile.openInbox();
       }
     } finally { reconnecting = false; }
   }
@@ -218,7 +219,16 @@
         time.textContent = date.toLocaleString();
         const detail = document.createElement('span');
         detail.textContent = entry.message;
-        row.append(title, time, detail);
+        row.append(title, time);
+        if (entry.filePath || Number.isSafeInteger(entry.fileSize)) {
+          const file = document.createElement('span');
+          const parts = [];
+          if (entry.filePath) parts.push(entry.filePath);
+          if (Number.isSafeInteger(entry.fileSize)) parts.push(entry.fileSize.toLocaleString() + ' bytes');
+          file.textContent = (entry.currentDetails ? 'Currently indexed: ' : '') + parts.join(' · ');
+          row.append(file);
+        }
+        row.append(detail);
         return row;
       }));
       status.textContent = logs.length ? '' : 'No transfer errors recorded.';
@@ -245,7 +255,7 @@
       catch (error) { window.Altus.showToast(error.message, 'error'); }
     },
     pickFiles() {
-      call('pickFiles').catch(error => window.Altus.showToast(error.message, 'error'));
+      call('pickFiles', { folder: window.Altus.state.currentFolderId }).catch(error => window.Altus.showToast(error.message, 'error'));
     },
     async audio(command, payload = {}) {
       if (command === 'open' && offline && !offline.ready.includes(String(payload.ID))) {
@@ -290,7 +300,7 @@
       return states[id] || 'Online only';
     },
     scanDocument() {
-      call('scanDocument').catch(error => window.Altus.showToast(error.message, 'error'));
+      call('scanDocument', { folder: window.Altus.state.currentFolderId }).catch(error => window.Altus.showToast(error.message, 'error'));
     },
     syncStatus(text, pending = downloadsPending) {
       updateResume(pending);

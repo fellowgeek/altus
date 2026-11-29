@@ -16,7 +16,7 @@ The interface follows the device’s light or dark appearance at launch and whil
 
 Swift handles the authenticated PHP session, protected Keychain persistence, file downloads, Quick Look previews, system sharing, and audio playback. Favorite files and the contents of favorite folders download to protected Application Support. Once downloaded, they can be opened from the Favorites view when the server is unreachable. Reconnecting refreshes the local library.
 
-The Share Extension stages incoming files in the app group. Open Altus, choose the destination folder, and tap Upload. For hardware signing, assign both targets to the same team and provision the shared App Group specified in their entitlements. If changing the App Group identifier, update both entitlement files and `SharedInbox.group`.
+The Share Extension stages incoming files in the app group. In Altus, open the destination folder and choose **Upload shared files here** from the + menu. Files picked or scanned inside Altus start uploading to the open folder automatically, one at a time. For hardware signing, assign both targets to the same team and provision the shared App Group specified in their entitlements. If changing the App Group identifier, update both entitlement files and `SharedInbox.group`.
 
 ### Face ID
 

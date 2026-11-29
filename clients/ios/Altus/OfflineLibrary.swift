@@ -12,6 +12,7 @@ final class OfflineLibrary {
     private var copies: [String: String] = [:]
     private var versions: [String: String] = [:]
     private var items: [Int: FavoriteDownloads.Item] = [:]
+    private var fileOffsets: [Int: Int] = [:]
     private var available: Set<Int> = []
     private var failed: Set<Int> = []
     private var worker: Task<Void, Never>?
@@ -54,12 +55,35 @@ final class OfflineLibrary {
     var hasPendingDownloads: Bool { available.count < items.count || scanFailed }
     private var scanFailed = false
     private var logKey: String { "transfer-log-" + name }
-    var transferLogs: [LibraryRow] { UserDefaults.standard.array(forKey: logKey) as? [LibraryRow] ?? [] }
+    private var storedLogs: [LibraryRow] { UserDefaults.standard.array(forKey: logKey) as? [LibraryRow] ?? [] }
 
-    func recordError(_ operation: String, _ message: String) {
-        var entries = Array(transferLogs.prefix(99))
-        entries.insert(["operation": operation, "message": String(message.prefix(500)),
-                        "time": Date().timeIntervalSince1970], at: 0)
+    var transferLogs: [LibraryRow] {
+        storedLogs.map { entry in
+            // Earlier releases stored only the file ID in the operation label.
+            let prefix = "Favorite download · #"
+            guard entry["filePath"] == nil, let operation = entry["operation"] as? String,
+                  operation.hasPrefix(prefix), let id = Int(operation.dropFirst(prefix.count)),
+                  let offset = fileOffsets[id] else { return entry }
+            var enriched = entry
+            enriched.merge(logFileDetails(files[offset])) { original, _ in original }
+            enriched["currentDetails"] = true
+            return enriched
+        }
+    }
+
+    private func logFileDetails(_ row: LibraryRow) -> LibraryRow {
+        var details: LibraryRow = [:]
+        details["filePath"] = row["PATH"] as? String ?? row["NAME"] as? String
+        if let size = row["SIZE"] { details["fileSize"] = Self.integer(size) }
+        return details
+    }
+
+    func recordError(_ operation: String, _ message: String, file: LibraryRow? = nil) {
+        var entries = Array(storedLogs.prefix(99))
+        var entry: LibraryRow = ["operation": operation, "message": String(message.prefix(500)),
+                                 "time": Date().timeIntervalSince1970]
+        if let file { entry.merge(logFileDetails(file)) { original, _ in original } }
+        entries.insert(entry, at: 0)
         UserDefaults.standard.set(entries, forKey: logKey)
     }
 
@@ -77,7 +101,7 @@ final class OfflineLibrary {
                       let id = note.userInfo?["id"] as? Int,
                       let item = self.items[id], item.version == note.userInfo?["version"] as? String else { return }
                 if let error = note.userInfo?["error"] as? String, !error.isEmpty {
-                    self.recordError("Favorite download · #\(id)", error)
+                    self.recordError("Favorite download · #\(id)", error, file: self.fileOffsets[id].map { self.files[$0] })
                     self.failed.insert(id)
                 } else {
                     // The completed transfer is already atomically installed under its versioned name.
@@ -100,10 +124,12 @@ final class OfflineLibrary {
         let entries = Set(try FileManager.default.contentsOfDirectory(atPath: root.path))
         items.removeAll(keepingCapacity: true)
         available.removeAll(keepingCapacity: true)
-        for row in files {
+        fileOffsets.removeAll(keepingCapacity: true)
+        for (offset, row) in files.enumerated() {
             let item = FavoriteDownloads.Item(library: name, row: row)
             let key = String(item.id)
             items[item.id] = item
+            fileOffsets[item.id] = offset
             if entries.contains(item.filename) {
                 copies[key] = item.filename
                 versions[key] = item.version
@@ -132,6 +158,7 @@ final class OfflineLibrary {
 
     func purge() {
         clearLogs()
+        SharedInbox.discardUploads(for: name)
         worker?.cancel()
         FavoriteDownloads.shared.cancel(library: name)
         try? FileManager.default.removeItem(at: root)

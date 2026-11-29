@@ -33,6 +33,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
         network.start(queue: DispatchQueue(label: "app.altus.connection"))
         client.onSignOut = { [weak self] in
             guard let self else { return }
+            importDestination = nil
             playback.stop()
             uploads.values.forEach { $0.cancel() }
             if presentedViewController != nil { dismiss(animated: false) }
@@ -122,9 +123,13 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
+        guard let library = client.library else { return }
         Task {
             do {
-                for item in session.items { try await SharedInbox.stage(item.itemProvider) }
+                guard let folder = try await webView.evaluateJavaScript("window.Altus.state.currentFolderId") as? Int,
+                      client.library === library else { return }
+                let target = SharedInbox.Destination(library: library.name, folder: folder)
+                for item in session.items { try await SharedInbox.stage(item.itemProvider, destination: target) }
                 _ = try? await webView.evaluateJavaScript("void window.AltusMobile.openInbox()")
             } catch {
                 webView.callAsyncJavaScript("window.Altus.showToast(message, 'error')", arguments: ["message": error.localizedDescription], in: nil, in: .page) { _ in }
@@ -132,16 +137,22 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
         }
     }
 
+    private var importDestination: SharedInbox.Destination?
     private var uploads: [String: Task<Void, Error>] = [:]
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let target = importDestination else { return }
         Task {
             do {
                 try await Task.detached {
-                    for url in urls { _ = try SharedInbox.stage(url, suggestedName: nil) }
+                    for url in urls { _ = try SharedInbox.stage(url, suggestedName: nil, destination: target) }
                 }.value
-                _ = try? await webView.evaluateJavaScript("void window.AltusMobile.openInbox()")
             } catch {
                 webView.callAsyncJavaScript("window.Altus.showToast(message, 'error')", arguments: ["message": error.localizedDescription], in: nil, in: .page) { _ in }
+            }
+            if client.library?.name == target.library {
+                _ = try? await webView.evaluateJavaScript("void window.AltusMobile.openInbox()")
+            } else {
+                SharedInbox.discardUploads(for: target.library)
             }
         }
     }
@@ -159,12 +170,17 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
     }
 
     func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+        guard let target = importDestination else { controller.dismiss(animated: true); return }
         controller.dismiss(animated: true) {
             Task {
                 do {
                     try await Task.detached(priority: .utility) {
-                        _ = try ScannedDocument.stage(pageCount: scan.pageCount) { scan.imageOfPage(at: $0) }
+                        _ = try ScannedDocument.stage(pageCount: scan.pageCount, destination: target) { scan.imageOfPage(at: $0) }
                     }.value
+                    guard self.client.library?.name == target.library else {
+                        SharedInbox.discardUploads(for: target.library)
+                        return
+                    }
                     _ = try? await self.webView.evaluateJavaScript("void window.AltusMobile.openInbox()")
                 } catch { self.showScanError(error) }
             }
@@ -278,18 +294,22 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                         throw MobileError.message("Allow camera access for Altus in Settings to scan documents.")
                     }
                     guard presentedViewController == nil else { throw MobileError.message("Close the open view first.") }
+                    guard let library = client.library else { throw MobileError.message("Sign in to upload files.") }
+                    importDestination = .init(library: library.name, folder: OfflineLibrary.integer(fields["folder"]))
                     let scanner = VNDocumentCameraViewController()
                     scanner.delegate = self
                     present(scanner, animated: true)
                     result = [:]
                 case "pickFiles":
+                    guard let library = client.library, presentedViewController == nil else { throw MobileError.message("File picker unavailable.") }
+                    importDestination = .init(library: library.name, folder: OfflineLibrary.integer(fields["folder"]))
                     let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
                     picker.allowsMultipleSelection = true
                     picker.delegate = self
                     present(picker, animated: true)
                     result = [:]
                 case "inbox":
-                    result = ["items": try SharedInbox.list()]
+                    result = ["items": try SharedInbox.list(library: client.library?.name)]
                 case "cancelUpload":
                     uploads[fields["id"] as? String ?? ""]?.cancel()
                     result = [:]
@@ -297,8 +317,12 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                     let item = fields["id"] as? String ?? ""
                     guard uploads[item] == nil else { throw MobileError.message("Upload already in progress.") }
                     let url = try SharedInbox.file(item)
+                    let directory = try SharedInbox.root().appendingPathComponent(item)
+                    let target = try SharedInbox.destination(item)
+                    if let target, target.library != client.library?.name { throw CancellationError() }
                     if parameters["action"] == "upload" {
-                        let folder = OfflineLibrary.integer(fields["folder"])
+                        let folder = target?.folder ?? OfflineLibrary.integer(fields["folder"])
+                        if target != nil { try Data().write(to: directory.appendingPathComponent("attempted"), options: .atomic) }
                         let task = Task { [self] in
                             try await client.upload(url, folder: folder) { [weak self] fraction in
                                 Task { @MainActor in
@@ -318,7 +342,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                             throw error
                         }
                     }
-                    try FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                    try FileManager.default.removeItem(at: directory)
                     result = [:]
                 case "audio":
                     if fields["command"] as? String == "open" {
@@ -405,7 +429,7 @@ private final class MediaPreviewNavigation: UINavigationController {
 }
 
 enum ScannedDocument {
-    @discardableResult static func stage(pageCount: Int, image: (Int) -> UIImage) throws -> String {
+    @discardableResult static func stage(pageCount: Int, destination: SharedInbox.Destination? = nil, image: (Int) -> UIImage) throws -> String {
         guard pageCount > 0 else { throw MobileError.message("No pages were scanned.") }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -424,6 +448,6 @@ enum ScannedDocument {
         let date = DateFormatter()
         date.locale = Locale(identifier: "en_US_POSIX")
         date.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return try SharedInbox.stage(url, suggestedName: "Scan " + date.string(from: Date()) + ".pdf")
+        return try SharedInbox.stage(url, suggestedName: "Scan " + date.string(from: Date()) + ".pdf", destination: destination)
     }
 }
