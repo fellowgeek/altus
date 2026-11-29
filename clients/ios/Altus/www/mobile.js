@@ -1,5 +1,10 @@
 'use strict';
 (() => {
+  // Suppress the synthetic tap that WebKit can send after a two-finger gesture.
+  document.addEventListener('touchstart', event => {
+    if (event.touches.length > 1) event.preventDefault();
+  }, { passive: false });
+
   const pending = new Map();
   window.altusBridgeReply = (id, value, error) => {
     const entry = pending.get(id);
@@ -79,7 +84,7 @@
     window.ALTUS_INITIAL_USER = profile;
     if (offline) window.AltusMobile.syncStatus('Offline · Favorites on this device');
     const script = document.createElement('script');
-    script.src = 'assets/js/altus.js?v=2';
+    script.src = 'assets/js/altus.js?v=5';
     script.onload = () => {
       window.AltusMobile.openInbox().catch(error => window.Altus.showToast(error.message, 'error'));
       const change = document.createElement('button');
@@ -198,8 +203,13 @@
       try { this.audioState(await call('audio', { ...payload, command })); }
       catch (error) { window.Altus.showToast(error.message, 'error'); }
     },
+    async readText(file) {
+      const result = await call('readText', file);
+      return result.text;
+    },
     bindPlayer(player) {
       this.player = player;
+      document.getElementById('audioShareBtn').addEventListener('click', () => this.fileAction('export', this.currentTrack));
       player.play.addEventListener('click', () => this.audio(this.playing ? 'pause' : 'resume'));
       player.seek.addEventListener('change', () => this.audio('seek', { position: player.seek.valueAsNumber }));
       player.dismiss.addEventListener('click', () => this.audio('stop'));
@@ -208,6 +218,7 @@
     audioState(state) {
       const dock = this.player;
       if (!dock) return;
+      this.currentTrack = state.id ? { ID: state.id, NAME: state.title, SIZE: state.size } : null;
       this.playing = state.playing;
       dock.panel.hidden = !state.id;
       dock.title.textContent = state.title;

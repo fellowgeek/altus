@@ -2,7 +2,7 @@
 <html lang="en" data-appearance="system">
 <head>
   <meta charset="utf-8"><meta name="color-scheme" content="light dark">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="description" content="Altus Personal Cloud - High-performance, lightweight personal cloud storage">
   <title>Altus Personal Cloud</title>
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/material-symbols-outlined.woff2">
@@ -41,7 +41,7 @@
       }).catch(function () { /* Keep text fallback available if the font fails. */ });
     }
   </script>
-<link rel="stylesheet" href="mobile.css?v=2"></head>
+<link rel="stylesheet" href="mobile.css?v=7"></head>
 <body>
   <!--
     THESIS: Altus provides personal cloud storage with direct physical filesystem parity and sub-second disk reconciliation, refusing framework bloat and synthetic database abstractions.
@@ -139,6 +139,9 @@
               <span class="material-symbols-outlined icon-filled" id="audioPlayIcon" aria-hidden="true">play_arrow</span>
             </button>
             <span class="audio-player-title" id="audioTrackName" dir="auto"></span>
+            <button class="audio-player-button" id="audioShareBtn" type="button" title="Share audio file" aria-label="Share audio file">
+              <span class="material-symbols-outlined" aria-hidden="true">ios_share</span>
+            </button>
             <button class="audio-player-button" id="audioDismissBtn" type="button" title="Dismiss player" aria-label="Dismiss player">
               <span class="material-symbols-outlined" aria-hidden="true">close</span>
             </button>
@@ -192,13 +195,9 @@
           <button class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Toggle navigation menu">
             <span class="material-symbols-outlined">menu</span>
           </button>
-
-          <!-- Breadcrumbs Trail -->
-          <nav class="breadcrumbs-nav" id="breadcrumbsNav" aria-label="Breadcrumb Navigation">
-            <button class="breadcrumb-item" aria-label="Home" data-folder-id="0">
-              <span class="material-symbols-outlined icon-md" aria-hidden="true">home</span>
-            </button>
-          </nav>
+          <button class="btn-icon-subtle" id="toolbarHome" type="button" aria-label="Go to Home" title="Home">
+            <span class="material-symbols-outlined" aria-hidden="true">home</span>
+          </button>
         </div>
 
         <!-- Search Bar -->
@@ -311,25 +310,6 @@
         <div class="upload-queue-list" id="uploadQueueList"></div>
       </div>
 
-      <!-- Contextual Selection Bar (Task 5.5) -->
-      <div class="selection-bar" id="selectionBar">
-        <span class="selection-count-text" id="selectionCountText">0 items selected</span>
-        <div class="selection-actions">
-          <button class="btn-selection-action" id="btnBatchDownload">
-            <span class="material-symbols-outlined icon-sm">download</span>
-            <span>Download ZIP</span>
-          </button>
-          <button class="btn-selection-action danger" id="btnBatchDelete">
-            <span class="material-symbols-outlined icon-sm">delete</span>
-            <span>Delete</span>
-          </button>
-          <button class="btn-selection-action" id="btnBatchClear">
-            <span class="material-symbols-outlined icon-sm">close</span>
-            <span>Clear</span>
-          </button>
-        </div>
-      </div>
-
       <div class="toast-container" id="toastContainer" aria-live="polite"></div>
     </main>
     <audio id="audioPlayback" preload="metadata" hidden></audio>
@@ -389,8 +369,8 @@
       <span id="ctxFileFavoriteText">Favorite</span>
     </button>
     <button class="dropdown-item" id="ctxFileDownload" role="menuitem">
-      <span class="material-symbols-outlined">download</span>
-      <span>Download</span>
+      <span class="material-symbols-outlined">ios_share</span>
+      <span>Share…</span>
     </button>
     <button class="dropdown-item" id="ctxFileRename" role="menuitem">
       <span class="material-symbols-outlined">edit</span>
@@ -847,8 +827,8 @@
           <button class="btn-preview-tool" id="btnPreviewNewTab" title="Open in New Tab" aria-label="Open in New Tab">
             <span class="material-symbols-outlined icon-sm">open_in_new</span>
           </button>
-          <button class="btn-preview-tool" id="btnPreviewDownload" title="Download File" aria-label="Download File">
-            <span class="material-symbols-outlined icon-sm">download</span>
+          <button class="btn-preview-tool" id="btnPreviewDownload" title="Share file" aria-label="Share file">
+            <span class="material-symbols-outlined icon-sm">ios_share</span>
           </button>
           <button class="btn-preview-tool close-btn" id="btnPreviewClose" title="Close Preview (Esc)" aria-label="Close Preview">
             <span class="material-symbols-outlined icon-sm">close</span>
@@ -858,14 +838,6 @@
 
       <!-- Preview Body Container -->
       <div class="preview-body" id="previewBody">
-        <!-- Navigation Prev / Next Chevrons -->
-        <button class="preview-nav-chevron prev" id="previewNavPrev" aria-label="Previous item (Left Arrow)">
-          <span class="material-symbols-outlined">chevron_left</span>
-        </button>
-        <button class="preview-nav-chevron next" id="previewNavNext" aria-label="Next item (Right Arrow)">
-          <span class="material-symbols-outlined">chevron_right</span>
-        </button>
-
         <!-- Preview Content Stage -->
         <div class="preview-stage" id="previewStage">
           <!-- Dynamic Content rendered via JS -->
@@ -875,6 +847,14 @@
       <!-- Preview Status / Info Bar (bottom) -->
       <footer class="preview-footer" id="previewFooter">
         <div class="preview-footer-info" id="previewFooterInfo"></div>
+        <!-- Navigation Prev / Next Chevrons -->
+        <button class="preview-nav-chevron prev" id="previewNavPrev" aria-label="Previous item (Left Arrow)">
+          <span class="material-symbols-outlined">chevron_left</span>
+        </button>
+        <button class="preview-nav-chevron next" id="previewNavNext" aria-label="Next item (Right Arrow)">
+          <span class="material-symbols-outlined">chevron_right</span>
+        </button>
+
         <div class="preview-footer-shortcuts">
           <span class="shortcut-tip"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> Navigate</span>
           <span class="shortcut-tip"><kbd>Esc</kbd> Close</span>
@@ -911,7 +891,7 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button type="submit" class="btn-primary" style="width: 100%; justify-content: center;" id="authSubmitBtn">
+          <button type="submit" class="btn-primary" id="authSubmitBtn">
             <span>Sign In</span>
             <span class="material-symbols-outlined icon-md">arrow_forward</span>
           </button>
@@ -923,8 +903,9 @@
   <!-- QR Code Generator for TOTP 2FA -->
   <script src="assets/js/qrcode.min.js?v=7.1.14"></script>
   <!-- Markdown Renderer for File Preview -->
+  <script src="assets/js/prism/prism.min.js" data-manual></script>
   <script src="assets/js/altus-markdown.js?v=7.2.0"></script>
   <!-- Core Altus State Manager Script -->
-  <script src="enClose.js"></script><script src="inbox.js"></script><script src="mobile.js?v=2"></script>
+  <script src="enClose.js"></script><script src="inbox.js"></script><script src="mobile.js?v=5"></script>
 </body>
 </html>

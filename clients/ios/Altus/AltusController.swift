@@ -47,8 +47,31 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
     func numberOfPreviewItems(in controller: QLPreviewController) -> Int { previewURL == nil ? 0 : 1 }
     func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { previewURL! as NSURL }
     func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        clearPreview()
+    }
+
+    private func clearPreview() {
         if let previewURL { try? FileManager.default.removeItem(at: previewURL.deletingLastPathComponent()) }
         previewURL = nil
+    }
+
+    func previewController(_ controller: QLPreviewController, editingModeFor previewItem: QLPreviewItem) -> QLPreviewItemEditingMode {
+        .createCopy
+    }
+
+    func previewController(_ controller: QLPreviewController, didSaveEditedCopyOf previewItem: QLPreviewItem, at url: URL) {
+        let folder = exports.appendingPathComponent(UUID().uuidString)
+        let copy = folder.appendingPathComponent(url.lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: copy)
+            share([copy], anchor: nil, from: controller)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            let alert = UIAlertController(title: "Couldn’t share edited copy", message: error.localizedDescription, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            controller.present(alert, animated: true)
+        }
     }
 
     private func prepareFile(_ row: LibraryRow) async throws -> URL {
@@ -72,17 +95,18 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
         }
     }
 
-    private func share(_ urls: [URL], anchor: LibraryRow?) {
+    private func share(_ urls: [URL], anchor: LibraryRow?, from presenter: UIViewController? = nil) {
+        let source = presenter?.view ?? webView!
         let sheet = UIActivityViewController(activityItems: urls, applicationActivities: nil)
         let popover = sheet.popoverPresentationController
-        popover?.sourceView = webView
-        let x = anchor?["x"] as? Double ?? webView.bounds.midX
-        let y = anchor?["y"] as? Double ?? webView.bounds.midY
-        popover?.sourceRect = CGRect(x: max(0, min(x, webView.bounds.width)), y: max(0, min(y, webView.bounds.height)), width: 1, height: 1)
+        popover?.sourceView = source
+        let x = anchor?["x"] as? Double ?? source.bounds.midX
+        let y = anchor?["y"] as? Double ?? source.bounds.midY
+        popover?.sourceRect = CGRect(x: max(0, min(x, source.bounds.width)), y: max(0, min(y, source.bounds.height)), width: 1, height: 1)
         sheet.completionWithItemsHandler = { _, _, _, _ in
             for url in urls { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         }
-        present(sheet, animated: true)
+        (presenter ?? self).present(sheet, animated: true)
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
@@ -168,6 +192,17 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                 case "retryFavorites":
                     client.scheduleFavorites()
                     result = [:]
+                case "readText":
+                    let url = try await prepareFile(fields)
+                    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+                    let limit = 5 * 1024 * 1024
+                    guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= limit else {
+                        throw MobileError.message("Text previews are limited to 5 MB.")
+                    }
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    let encoding: String.Encoding = data.starts(with: [0xff, 0xfe]) || data.starts(with: [0xfe, 0xff]) ? .utf16 : .utf8
+                    guard let text = String(data: data, encoding: encoding) else { throw MobileError.message("Unsupported text encoding.") }
+                    result = ["text": text]
                 case "thumbnail":
                     result = ["src": try await client.thumbnail(OfflineLibrary.integer(fields["id"]))]
                 case "exportMany":
@@ -224,7 +259,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                 case "audio":
                     if fields["command"] as? String == "open" {
                         let id = OfflineLibrary.integer(fields["ID"])
-                        try playback.open(id: id, name: fields["NAME"] as? String ?? "", asset: client.audioAsset(id, file: fields))
+                        try playback.open(id: id, name: fields["NAME"] as? String ?? "", size: OfflineLibrary.integer(fields["SIZE"]), asset: client.audioAsset(id, file: fields))
                     } else {
                         try playback.control(fields["command"] as? String ?? "", position: fields["position"] as? Double)
                     }
@@ -232,12 +267,26 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                 case "preview", "export":
                     guard presentedViewController == nil else { throw MobileError.message("Close the open preview first.") }
                     let url = try await prepareFile(fields)
+                    guard presentedViewController == nil else {
+                        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+                        throw MobileError.message("Close the open preview first.")
+                    }
                     if parameters["action"] == "preview" {
                         previewURL = url
                         let preview = QLPreviewController()
                         preview.dataSource = self
                         preview.delegate = self
-                        present(preview, animated: true)
+                        let type = UTType(filenameExtension: url.pathExtension)
+                        if type?.conforms(to: .image) == true || type?.conforms(to: .movie) == true {
+                            let navigation = MediaPreviewNavigation(rootViewController: preview)
+                            navigation.modalPresentationStyle = .fullScreen
+                            preview.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
+                                self?.dismiss(animated: true) { self?.clearPreview() }
+                            })
+                            present(navigation, animated: true)
+                        } else {
+                            present(preview, animated: true)
+                        }
                     } else {
                         share([url], anchor: fields["anchor"] as? LibraryRow)
                     }
@@ -273,5 +322,16 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
 
     private func reply(_ id: String, _ result: [String: Any], _ error: String) {
         webView.callAsyncJavaScript("window.altusBridgeReply(id, result, error)", arguments: ["id": id, "result": result, "error": error], in: nil, in: .page) { _ in }
+    }
+}
+
+
+private final class MediaPreviewNavigation: UINavigationController {
+    override func setNavigationBarHidden(_ hidden: Bool, animated: Bool) {
+        super.setNavigationBarHidden(false, animated: animated)
+    }
+
+    override func setToolbarHidden(_ hidden: Bool, animated: Bool) {
+        super.setToolbarHidden(false, animated: animated)
     }
 }

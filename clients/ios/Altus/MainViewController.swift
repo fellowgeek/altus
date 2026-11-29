@@ -57,6 +57,7 @@ class MainViewController: UIViewController, WKUIDelegate, WKScriptMessageHandler
 		webView.uiDelegate = self
 		webView.navigationDelegate = self
 		webView.scrollView.bounces = false
+        webView.scrollView.pinchGestureRecognizer?.isEnabled = false
         webView.isOpaque = true
         webView.backgroundColor = .black
         webView.configuration.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")

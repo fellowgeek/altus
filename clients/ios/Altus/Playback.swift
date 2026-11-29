@@ -9,6 +9,7 @@ final class Playback: NSObject {
     private var observation: NSKeyValueObservation?
     private var observer: Any?
     private var title = ""
+    private var fileSize = 0
     private var trackID = 0
     private var resumeAfterInterruption = false
     var changed: ((LibraryRow) -> Void)?
@@ -27,7 +28,7 @@ final class Playback: NSObject {
         }
     }
 
-    func open(id: Int, name: String, asset: AVURLAsset) throws {
+    func open(id: Int, name: String, size: Int, asset: AVURLAsset) throws {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback, mode: .default)
         try session.setActive(true)
@@ -38,6 +39,7 @@ final class Playback: NSObject {
                 Task { @MainActor in self?.publish() }
             }
             trackID = id
+            fileSize = size
             title = name
             metadata = [MPMediaItemPropertyTitle: name]
             metadataTask?.cancel()
@@ -123,7 +125,7 @@ final class Playback: NSObject {
         return value.isFinite ? value : 0
     }
     var state: LibraryRow {
-        ["id": trackID, "title": title, "playing": player.rate != 0, "position": position,
+        ["id": trackID, "title": title, "size": fileSize, "playing": player.rate != 0, "position": position,
          "duration": duration, "error": player.currentItem?.error?.localizedDescription ?? ""]
     }
     private func publish() {

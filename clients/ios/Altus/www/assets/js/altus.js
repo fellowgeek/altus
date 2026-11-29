@@ -195,6 +195,21 @@
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   }
 
+  function sourceLanguage(extension, name = '') {
+    const key = (extension || name.split('.').pop() || '').toLowerCase();
+    const aliases = {
+      h: 'c', hh: 'cpp', hpp: 'cpp', cc: 'cpp', cxx: 'cpp', hxx: 'cpp', mm: 'objectivec', m: 'objectivec',
+      kt: 'kotlin', kts: 'kotlin', rs: 'rust', cs: 'csharp', fs: 'fsharp', fsx: 'fsharp', ex: 'elixir', exs: 'elixir',
+      sh: 'bash', zsh: 'bash', ksh: 'bash', ps1: 'powershell', psm1: 'powershell', bat: 'batch', cmd: 'batch',
+      phtml: 'php', cjs: 'javascript', mjs: 'javascript', pyw: 'python', pyi: 'python', jsonc: 'json5',
+      vue: 'markup', svelte: 'markup', astro: 'markup', xaml: 'markup', csproj: 'markup',
+      tf: 'hcl', tfvars: 'hcl', containerfile: 'docker', makefile: 'makefile', mk: 'makefile',
+      yml: 'yaml', mdx: 'markdown', cfg: 'ini', env: 'properties', pm: 'perl', pl: 'perl'
+    };
+    const id = aliases[key] || key;
+    return Object.hasOwn(Prism.languages, id) && typeof Prism.languages[id] === 'object' ? id : null;
+  }
+
   function getFilePreviewType(mimeType, extension) {
     const ext = (extension || '').toLowerCase().replace(/^\./, '');
     const mime = (mimeType || '').toLowerCase();
@@ -510,7 +525,6 @@
             }
           })()
         ),
-        selectedFileIds: new Set(),
         viewMode: localStorage.getItem('altus_view_mode') || 'grid',
         sort: localStorage.getItem('altus_sort') || 'name_asc',
         theme: document.documentElement.dataset.theme || 'light',
@@ -583,7 +597,6 @@
       this.dom.sidebarCloseBtn = document.getElementById('sidebarCloseBtn');
 
       // Header controls
-      this.dom.breadcrumbsNav = document.getElementById('breadcrumbsNav');
       this.dom.headerSearchInput = document.getElementById('headerSearchInput');
       this.dom.searchClearBtn = document.getElementById('searchClearBtn');
       this.dom.viewGridBtn = document.getElementById('viewGridBtn');
@@ -682,13 +695,6 @@
       this.dom.uploadQueueList = document.getElementById('uploadQueueList');
       this.dom.uploadQueueMinimizeBtn = document.getElementById('uploadQueueMinimizeBtn');
       this.dom.uploadQueueCloseBtn = document.getElementById('uploadQueueCloseBtn');
-
-      // Contextual Selection Bar (Task 5.5)
-      this.dom.selectionBar = document.getElementById('selectionBar');
-      this.dom.selectionCountText = document.getElementById('selectionCountText');
-      this.dom.btnBatchDownload = document.getElementById('btnBatchDownload');
-      this.dom.btnBatchDelete = document.getElementById('btnBatchDelete');
-      this.dom.btnBatchClear = document.getElementById('btnBatchClear');
 
       // Mobile Action Sheet (Task 5.6)
       this.dom.mobileSheetBackdrop = document.getElementById('mobileSheetBackdrop');
@@ -890,15 +896,19 @@
       });
 
       // Navigation Items
-      this.dom.brandLink?.addEventListener('click', (e) => {
-        if (!this.state.user || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
+      const goHome = () => {
         clearTimeout(this.searchDebounceTimer);
         this.state.searchQuery = '';
         this.dom.headerSearchInput.value = '';
         this.dom.searchClearBtn.classList.remove('visible');
         this.setNav('root');
         this.toggleMobileSidebar(false);
+      };
+      document.getElementById('toolbarHome').addEventListener('click', goHome);
+      this.dom.brandLink?.addEventListener('click', (e) => {
+        if (!this.state.user || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        goHome();
       });
 
       this.dom.btnToggleCloudTree?.addEventListener('click', (e) => {
@@ -1101,11 +1111,6 @@
         this.closeAllDropdowns();
       });
 
-      // Multi-selection Batch Actions (Task 5.5)
-      this.dom.btnBatchDownload?.addEventListener('click', () => this.handleBatchDownload());
-      this.dom.btnBatchDelete?.addEventListener('click', () => this.handleBatchDelete());
-      this.dom.btnBatchClear?.addEventListener('click', () => this.clearSelection());
-
       // Upload Queue Actions (Task 5.1)
       this.dom.uploadQueueMinimizeBtn?.addEventListener('click', () => {
         const isHidden = this.dom.uploadQueueList.style.display === 'none';
@@ -1135,7 +1140,6 @@
           this.closeAllDropdowns();
           this.closeAllModals();
           this.closeMobileActionSheet();
-          this.clearSelection();
         } else if (e.key === '/' && document.activeElement !== this.dom.headerSearchInput) {
           e.preventDefault();
           if (searchPanel.hidden) toggleSearch();
@@ -1292,7 +1296,6 @@
         await this.navigateToFolder(0);
       } else if (navName === 'favorites') {
         this.state.currentFolderId = 0;
-        this.clearSelection();
         this.renderLoadingSkeletons();
         await this.fetchCurrentFolder();
       } else if (navName === 'recent') {
@@ -1314,7 +1317,6 @@
       this.updateSidebarNavState();
       this.renderSidebarFolderTree();
       this.updateBreadcrumbs();
-      this.clearSelection();
 
       if (updateHash) {
         if (this.state.currentFolderId === 0) {
@@ -1347,7 +1349,6 @@
             { id: 0, name: 'Home' },
             { id: 'favorites', name: 'Favorites' }
           ];
-          this.renderBreadcrumbs();
           this.renderSidebarFolderTree();
           this.renderFolders();
           this.renderFiles();
@@ -1524,7 +1525,6 @@
 
       const buildBranch = (parentId) => {
         const siblings = childrenMap.get(parentId) || [];
-        const anySiblingHasChildren = siblings.some(f => (childrenMap.get(Number(f.ID))?.length || 0) > 0);
         const frag = document.createDocumentFragment();
 
         siblings.forEach(folder => {
@@ -1561,11 +1561,6 @@
               this.toggleTreeFolder(folderId);
             });
             row.appendChild(chevronBtn);
-          } else if (anySiblingHasChildren) {
-            const spacer = document.createElement('span');
-            spacer.className = 'sidebar-tree-spacer';
-            spacer.setAttribute('aria-hidden', 'true');
-            row.appendChild(spacer);
           }
 
           const linkBtn = document.createElement('button');
@@ -1574,7 +1569,7 @@
           linkBtn.title = folder.NAME;
           const iconName = (isActive || isInPath || isExpanded) ? 'folder_open' : 'folder';
           linkBtn.innerHTML = `
-            <span class="material-symbols-outlined sidebar-tree-icon" style="color: ${escapeHtml(folderColor)};">${iconName}</span>
+            <span class="material-symbols-outlined sidebar-tree-icon" aria-hidden="true" style="color: ${escapeHtml(folderColor)};">${iconName}</span>
             <span class="sidebar-tree-label">${escapeHtml(folder.NAME)}</span>
           `;
           linkBtn.addEventListener('click', (e) => {
@@ -1597,7 +1592,7 @@
             this.handleItemActionTrigger('folder', folder, e);
           });
 
-          row.appendChild(linkBtn);
+          row.prepend(linkBtn);
           branch.appendChild(row);
 
           if (hasChildren && isExpanded) {
@@ -1654,46 +1649,6 @@
       this.state.currentFolderPath = (lastCrumb && lastCrumb.id !== 0 && lastCrumb.path)
         ? '/' + String(lastCrumb.path).replace(/^\/+/, '')
         : '/';
-      this.renderBreadcrumbs();
-    }
-
-    renderBreadcrumbs() {
-      const container = this.dom.breadcrumbsNav;
-      if (!container) return;
-      container.innerHTML = '';
-
-      this.state.breadcrumbs.forEach((item, index) => {
-        const isLast = index === this.state.breadcrumbs.length - 1;
-
-        if (index > 0) {
-          const sep = document.createElement('span');
-          sep.className = 'material-symbols-outlined breadcrumb-separator';
-          sep.setAttribute('aria-hidden', 'true');
-          sep.textContent = 'chevron_right';
-          container.appendChild(sep);
-        }
-
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `breadcrumb-item ${isLast ? 'active' : ''}`;
-        btn.setAttribute('data-folder-id', item.id);
-        if (isLast) {
-          btn.setAttribute('aria-current', 'location');
-        }
-
-        if (index === 0) {
-          btn.setAttribute('aria-label', 'Home');
-          btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">home</span>';
-        } else {
-          btn.innerHTML = `<span>${escapeHtml(item.name)}</span>`;
-        }
-
-        if (!isLast) {
-          btn.addEventListener('click', () => this.navigateToFolder(item.id));
-        }
-
-        container.appendChild(btn);
-      });
     }
 
     // =======================================================================
@@ -1809,16 +1764,9 @@
       container.innerHTML = '';
       const grid = document.createElement('div');
       grid.className = 'files-grid';
-      if (this.state.selectedFileIds.size > 0) {
-        grid.classList.add('selection-active');
-      }
-
       files.forEach(file => {
         const card = document.createElement('div');
-        const isSelected = this.state.selectedFileIds.has(file.ID);
-        card.className = `file-card ${isSelected ? 'selected' : ''}`;
-        card.setAttribute('role', 'button');
-        card.setAttribute('tabindex', '0');
+        card.className = 'file-card';
         card.setAttribute('data-file-id', file.ID);
 
         const { icon, color, isImage } = getFileIconAndColor(file.MIME_TYPE, file.EXTENSION);
@@ -1838,13 +1786,10 @@
         const isFav = !!Number(file.IS_FAVORITE);
 
         card.innerHTML = `
-          <div class="item-checkbox ${isSelected ? 'checked' : ''}" title="Select item">
-            <span class="material-symbols-outlined" style="font-size: 14px;">check</span>
-          </div>
           ${isFav ? '<span class="favorite-mark material-symbols-outlined icon-filled" role="img" aria-label="Favorite">star</span>' : ''}
-          <div class="file-thumb-wrap">
+          <button type="button" class="file-thumb-wrap" aria-label="Preview ${escapeHtml(file.NAME)}">
             ${previewMarkup}
-          </div>
+          </button>
           <div class="file-card-body">
             <div class="file-card-title-row">
               <span class="file-name" title="${escapeHtml(file.NAME)}">${escapeHtml(file.NAME)}</span>
@@ -1855,27 +1800,7 @@
           </div>
         `;
 
-        // Checkbox click
-        const checkbox = card.querySelector('.item-checkbox');
-        checkbox.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.toggleFileSelection(file.ID);
-        });
-
-        // Card click / double-click
-        card.addEventListener('click', (e) => {
-          if (!e.target.closest('.file-menu-btn') && !e.target.closest('.item-checkbox')) {
-            if (e.shiftKey || this.state.selectedFileIds.size > 0) {
-              this.toggleFileSelection(file.ID);
-            } else {
-              this.openPreview(file);
-            }
-          }
-        });
-
-        card.addEventListener('dblclick', () => {
-          this.openPreview(file);
-        });
+        card.querySelector('.file-thumb-wrap').addEventListener('click', () => this.openPreview(file));
 
         // Context Menu
         const menuBtn = card.querySelector('.file-menu-btn');
@@ -1897,80 +1822,31 @@
       table.className = 'files-list-table';
 
       const sort = this.state.sort;
-      const getIndicator = (field) => {
-        if (field === 'name') {
-          return sort === 'name_asc' ? ' ↑' : (sort === 'name_desc' ? ' ↓' : '');
-        }
-        if (field === 'mtime') {
-          return sort === 'mtime_asc' ? ' ↑' : (sort === 'mtime_desc' ? ' ↓' : '');
-        }
-        if (field === 'size') {
-          return sort === 'size_asc' ? ' ↑' : (sort === 'size_desc' ? ' ↓' : '');
-        }
-        return '';
-      };
+      const indicator = sort === 'name_asc' ? ' ↑' : (sort === 'name_desc' ? ' ↓' : '');
 
       table.innerHTML = `
         <thead>
           <tr>
-            <th style="width: 36px;">
-              <input type="checkbox" id="selectAllCheckbox" title="Select all">
-            </th>
-            <th class="sortable" data-sort="name" style="cursor: pointer;" title="Sort by Name">Name${getIndicator('name')}</th>
-            <th class="sortable" data-sort="mtime" style="cursor: pointer;" title="Sort by Date Modified">Date Modified${getIndicator('mtime')}</th>
-            <th>Type</th>
-            <th class="sortable" data-sort="size" style="cursor: pointer;" title="Sort by Size">Size${getIndicator('size')}</th>
+            <th class="sortable" title="Sort by Name">Name${indicator}</th>
             <th style="width: 48px; text-align: right;"></th>
           </tr>
         </thead>
         <tbody></tbody>
       `;
 
-      table.querySelectorAll('th.sortable').forEach(th => {
-        th.addEventListener('click', () => {
-          const field = th.getAttribute('data-sort');
-          let nextSort = 'name_asc';
-          if (field === 'name') {
-            nextSort = this.state.sort === 'name_asc' ? 'name_desc' : 'name_asc';
-          } else if (field === 'mtime') {
-            nextSort = this.state.sort === 'mtime_desc' ? 'mtime_asc' : 'mtime_desc';
-          } else if (field === 'size') {
-            nextSort = this.state.sort === 'size_desc' ? 'size_asc' : 'size_desc';
-          }
-          this.setSort(nextSort);
-        });
+      table.querySelector('th.sortable').addEventListener('click', () => {
+        this.setSort(this.state.sort === 'name_asc' ? 'name_desc' : 'name_asc');
       });
-
       const tbody = table.querySelector('tbody');
-      const selectAllCb = table.querySelector('#selectAllCheckbox');
-
-      const allSelected = files.length > 0 && files.every(f => this.state.selectedFileIds.has(f.ID));
-      if (selectAllCb) {
-        selectAllCb.checked = allSelected;
-        selectAllCb.addEventListener('change', (e) => {
-          if (e.target.checked) {
-            files.forEach(f => this.state.selectedFileIds.add(f.ID));
-          } else {
-            this.state.selectedFileIds.clear();
-          }
-          this.updateSelectionBar();
-          this.renderFiles();
-        });
-      }
 
       files.forEach(file => {
         const row = document.createElement('tr');
-        const isSelected = this.state.selectedFileIds.has(file.ID);
-        row.className = isSelected ? 'selected' : '';
         row.setAttribute('data-file-id', file.ID);
 
-        const { icon, color, typeLabel } = getFileIconAndColor(file.MIME_TYPE, file.EXTENSION);
+        const { icon, color } = getFileIconAndColor(file.MIME_TYPE, file.EXTENSION);
         const isFav = !!Number(file.IS_FAVORITE);
 
         row.innerHTML = `
-          <td>
-            <input type="checkbox" class="row-select-checkbox" ${isSelected ? 'checked' : ''}>
-          </td>
           <td>
             <div class="table-file-name-cell">
               ${isFav ? '<span class="favorite-mark material-symbols-outlined icon-filled" role="img" aria-label="Favorite">star</span>' : ''}
@@ -1978,9 +1854,6 @@
               <span class="table-file-name" title="${escapeHtml(file.NAME)}">${escapeHtml(file.NAME)}</span>
             </div>
           </td>
-          <td class="file-date-modified">${formatDate(file.MTIME)}</td>
-          <td>${escapeHtml(typeLabel)}</td>
-          <td>${formatBytes(file.SIZE)}</td>
           <td class="table-actions-cell">
             <button class="btn-icon-subtle file-menu-btn" aria-label="Info and actions for ${escapeHtml(file.NAME)}" title="File info and actions">
               <span class="material-symbols-outlined icon-md">info</span>
@@ -1988,25 +1861,7 @@
           </td>
         `;
 
-        const rowCb = row.querySelector('.row-select-checkbox');
-        rowCb.addEventListener('click', (e) => {
-          e.stopPropagation();
-          this.toggleFileSelection(file.ID);
-        });
-
-        row.addEventListener('click', (e) => {
-          if (!e.target.closest('.file-menu-btn') && !e.target.closest('.row-select-checkbox')) {
-            if (e.shiftKey || this.state.selectedFileIds.size > 0) {
-              this.toggleFileSelection(file.ID);
-            } else {
-              this.openPreview(file);
-            }
-          }
-        });
-
-        row.addEventListener('dblclick', () => {
-          this.openPreview(file);
-        });
+        row.addEventListener('click', () => this.openPreview(file));
 
         const menuBtn = row.querySelector('.file-menu-btn');
         menuBtn.addEventListener('click', (e) => {
@@ -2018,35 +1873,6 @@
       });
 
       container.appendChild(table);
-    }
-
-    toggleFileSelection(fileId) {
-      if (this.state.selectedFileIds.has(fileId)) {
-        this.state.selectedFileIds.delete(fileId);
-      } else {
-        this.state.selectedFileIds.add(fileId);
-      }
-      this.updateSelectionBar();
-      this.renderFiles();
-    }
-
-    clearSelection() {
-      this.state.selectedFileIds.clear();
-      this.updateSelectionBar();
-      this.renderFiles();
-    }
-
-    updateSelectionBar() {
-      const count = this.state.selectedFileIds.size;
-      const bar = this.dom.selectionBar;
-      if (!bar) return;
-
-      if (count > 0) {
-        this.dom.selectionCountText.textContent = `${count} file${count > 1 ? 's' : ''} selected`;
-        bar.classList.add('visible');
-      } else {
-        bar.classList.remove('visible');
-      }
     }
 
     renderLoadingSkeletons() {
@@ -2516,51 +2342,20 @@
       const type = this.state.activeContextItem?.type;
       if (!item) return;
 
-      const isBatch = type === 'batch_files';
-      let deletedCount = 0;
       try {
         if (type === 'folder') {
           await AltusAPI.deleteFolder(item.ID);
-          deletedCount = 1;
         } else {
-          const ids = isBatch ? item : [item.ID];
-          for (const id of ids) {
-            await AltusAPI.deleteFile(id);
-            deletedCount++;
-          }
+          await AltusAPI.deleteFile(item.ID);
         }
-        this.closeAllModals();
-        if (isBatch) this.clearSelection();
-        this.showToast(isBatch ? `Deleted ${deletedCount} files` : `Deleted "${item.NAME}"`, 'info');
       } catch (err) {
         this.showToast(err.message || 'Deletion failed', 'error');
-      } finally {
-        if (deletedCount > 0) {
-          void this.refreshStorageUsage();
-          await this.fetchCurrentFolder();
-        }
+        return;
       }
-    }
-
-    // Batch Actions (Task 5.5)
-    handleBatchDownload() {
-      const ids = Array.from(this.state.selectedFileIds);
-      if (ids.length === 0) return;
-
-      if (window.AltusMobile) {
-        return window.AltusMobile.exportMany(this.state.files.filter(file => this.state.selectedFileIds.has(file.ID)));
-      }
-      this.showToast(`Packaging ${ids.length} files into ZIP archive...`, 'info');
-      window.location.href = `/api/v1/stream/batchDownload?file_ids=${ids.join(',')}`;
-    }
-
-    handleBatchDelete() {
-      const ids = Array.from(this.state.selectedFileIds);
-      if (ids.length === 0) return;
-
-      this.dom.deleteMessage.textContent = `Are you sure you want to delete ${ids.length} selected file(s)? They will be permanently removed from disk and database.`;
-      this.state.activeContextItem = { type: 'batch_files', data: ids };
-      this.dom.deleteModal.classList.add('visible');
+      this.closeAllModals();
+      this.showToast(`Deleted "${item.NAME}"`, 'info');
+      void this.refreshStorageUsage();
+      await this.fetchCurrentFolder();
     }
 
     triggerDownload(fileId) {
@@ -2742,8 +2537,8 @@
             <span>${isFav ? 'Remove Favorite' : 'Favorite'}</span>
           </button>
           <button class="sheet-action-btn" id="sheetFileDownload">
-            <span class="material-symbols-outlined icon-md">download</span>
-            <span>Download</span>
+            <span class="material-symbols-outlined icon-md">ios_share</span>
+            <span>Share…</span>
           </button>
           <button class="sheet-action-btn" id="sheetFileRename">
             <span class="material-symbols-outlined icon-md">edit</span>
@@ -3511,8 +3306,11 @@
     }
 
     renderPreviewItem(file) {
-      const type = getFilePreviewType(file.MIME_TYPE, file.EXTENSION);
-      if (window.AltusMobile) {
+      const extension = file.EXTENSION || file.NAME.split('.').pop();
+      let type = getFilePreviewType(file.MIME_TYPE, extension);
+      if (type === 'unsupported' && sourceLanguage(extension, file.NAME)) type = 'code';
+      if (window.AltusMobile && type !== 'markdown' && type !== 'code') {
+        if (this.state.preview.isOpen) this.closePreview();
         if (type === 'audio') return window.AltusMobile.audio('open', file);
         return window.AltusMobile.fileAction('preview', file);
       }
@@ -3535,6 +3333,7 @@
       this.state.preview.file = file;
       this.state.preview.renderToken = (this.state.preview.renderToken || 0) + 1;
       this.state.preview.type = type;
+      this.state.preview.markdownMode = 'rendered';
 
       // Header Metadata
       const { icon, color } = getFileIconAndColor(file.MIME_TYPE, file.EXTENSION);
@@ -3953,11 +3752,7 @@
       this.dom.previewStage.appendChild(container);
 
       try {
-        const response = await fetch(`/api/v1/files/${file.ID}/stream`);
-        if (!response.ok) {
-          throw new Error(`HTTP Error ${response.status}`);
-        }
-        const text = (await response.text()).replace(/^\uFEFF/, '');
+        const text = (await window.AltusMobile.readText(file)).replace(/^\uFEFF/, '');
         if (token !== this.state.preview.renderToken) return;
 
         this.state.preview.currentCodeText = text;
@@ -3988,28 +3783,30 @@
         const html = window.AltusMarkdown ? window.AltusMarkdown.render(text) : `<pre>${escapeHtml(text)}</pre>`;
         container.innerHTML = `<div class="md-scroll" tabindex="0"><article class="md-body">${html}</article></div>`;
 
+        container.querySelectorAll('pre code[data-lang]').forEach(code => {
+          const language = sourceLanguage(code.dataset.lang);
+          if (language) this.highlightSource(code, language);
+        });
         const words = (text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) || []).length;
         const minutes = Math.max(1, Math.round(words / 230));
         this.dom.previewFooterInfo.textContent = `Markdown • ${words.toLocaleString()} words • ${minutes} min read • ${formatBytes(file.SIZE)}`;
         return;
       }
 
-      const lines = text.replace(/\r\n?/g, '\n').split('\n');
-      if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
+      const language = sourceLanguage(file.EXTENSION, file.NAME) ||
+        (/^(txt|text|log|nfo)$/i.test(file.EXTENSION) || file.MIME_TYPE === 'text/plain' && !file.EXTENSION ? null : 'clike');
+      container.innerHTML = '<div class="code-scroll code-body-wrapper" tabindex="0"><pre class="code-pre" id="codePre"><code></code></pre></div>';
+      container.querySelector('pre').classList.toggle('code-wrapped', this.state.preview.isCodeWrapped);
+      const code = container.querySelector('code');
+      code.textContent = text;
+      if (language) this.highlightSource(code, language);
+      const count = text.split(/\r\n|\r|\n/).length;
+      this.dom.previewFooterInfo.textContent = `${count.toLocaleString()} lines • ${formatBytes(file.SIZE)}`;
+    }
 
-      const rows = new Array(lines.length);
-      for (let i = 0; i < lines.length; i++) {
-        rows[i] = `<span class="code-ln">${i + 1}</span><span class="code-lc">${escapeHtml(lines[i])}</span>`;
-      }
-
-      const wrapped = this.state.preview.isCodeWrapped ? ' code-wrapped' : '';
-      container.innerHTML = `
-        <div class="code-scroll" id="codeBodyWrapper" tabindex="0" style="--code-gutter-digits: ${String(lines.length).length};">
-          <div class="code-lines${wrapped}" id="codePre">${rows.join('')}</div>
-        </div>
-      `;
-
-      this.dom.previewFooterInfo.textContent = `${lines.length.toLocaleString()} lines • ${text.length.toLocaleString()} chars • UTF-8 • ${formatBytes(file.SIZE)}`;
+    highlightSource(code, language) {
+      code.className = 'language-' + language;
+      Prism.highlightElement(code, true);
     }
 
     toggleCodeWrap() {
