@@ -280,7 +280,9 @@
       options.credentials = 'same-origin';
 
       try {
-        const response = await fetch(url, options);
+        const response = window.AltusMobile
+          ? await window.AltusMobile.request(url, options)
+          : await fetch(url, options);
         const isCredentialCheck = /\/api\/v1\/auth\/(login|verify)\b/.test(url);
 
         if (response.status === 401 && !isCredentialCheck) {
@@ -511,7 +513,7 @@
         selectedFileIds: new Set(),
         viewMode: localStorage.getItem('altus_view_mode') || 'grid',
         sort: localStorage.getItem('altus_sort') || 'name_asc',
-        theme: localStorage.getItem('altus_theme') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
+        theme: document.documentElement.dataset.theme || 'light',
         accent: normalizeAccentColor(localStorage.getItem('altus_accent')),
         searchQuery: '',
         activeNav: 'root',
@@ -846,7 +848,8 @@
 
       this.dom.actionUploadFile?.addEventListener('click', () => {
         this.closeAllDropdowns();
-        this.dom.hiddenFileInput?.click();
+        if (window.AltusMobile) window.AltusMobile.pickFiles();
+        else this.dom.hiddenFileInput?.click();
       });
 
       this.dom.hiddenFileInput?.addEventListener('change', (e) => {
@@ -960,6 +963,10 @@
       this.dom.moveForm?.addEventListener('submit', (e) => this.handleMoveSubmit(e));
       this.dom.confirmDeleteBtn?.addEventListener('click', () => this.handleDeleteConfirm());
       this.dom.authLoginForm?.addEventListener('submit', (e) => this.handleAuthSubmit(e));
+      document.getElementById('authRestartBtn')?.addEventListener('click', () => {
+        this.showAuthOverlay();
+        this.dom.authPasswordInput.focus();
+      });
 
       // Color picker swatch selection in New Folder Modal
       this.dom.newFolderColorPicker?.querySelectorAll('.color-swatch-btn').forEach(btn => {
@@ -1124,6 +1131,7 @@
     // =======================================================================
 
     bindDragAndDrop() {
+      if (window.AltusMobile) return;
       const overlay = this.dom.dropZoneOverlay;
       if (!overlay) return;
 
@@ -1234,7 +1242,8 @@
     // =======================================================================
 
     handleInitialRoute() {
-      this.handleRouteFromHash();
+      if (window.AltusMobile?.offline) this.setNav('favorites');
+      else this.handleRouteFromHash();
     }
 
     handleRouteFromHash() {
@@ -1774,6 +1783,7 @@
       } else {
         this.renderFilesGridView(files, container);
       }
+      window.AltusMobile?.showAvailability(container).catch(() => {});
     }
 
     renderFilesGridView(files, container) {
@@ -1798,7 +1808,7 @@
         if (isImage) {
           const thumbVer = Number(file.MTIME) || 0;
           previewMarkup = `
-            <img class="file-thumb-img" src="/api/v1/files/${file.ID}/stream?thumb=1&v=${thumbVer}" alt="${escapeHtml(file.NAME)}" loading="lazy" decoding="async">
+            <img class="file-thumb-img" ${window.AltusMobile ? `data-thumbnail="${Number(file.ID)}"` : `src="/api/v1/files/${file.ID}/stream?thumb=1&v=${thumbVer}"`} alt="${escapeHtml(file.NAME)}" loading="lazy" decoding="async">
           `;
         } else {
           previewMarkup = `
@@ -1874,6 +1884,7 @@
       });
 
       container.appendChild(grid);
+      window.AltusMobile?.loadThumbnails(grid);
     }
 
     renderFilesListView(files, container) {
@@ -2540,6 +2551,9 @@
       const ids = Array.from(this.state.selectedFileIds);
       if (ids.length === 0) return;
 
+      if (window.AltusMobile) {
+        return window.AltusMobile.exportMany(this.state.files.filter(file => this.state.selectedFileIds.has(file.ID)));
+      }
       this.showToast(`Packaging ${ids.length} files into ZIP archive...`, 'info');
       window.location.href = `/api/v1/stream/batchDownload?file_ids=${ids.join(',')}`;
     }
@@ -2554,6 +2568,10 @@
     }
 
     triggerDownload(fileId) {
+      if (window.AltusMobile) {
+        const file = this.state.files.find(item => Number(item.ID) === Number(fileId)) || this.state.preview.file;
+        return window.AltusMobile.fileAction('export', file);
+      }
       window.location.href = `/api/v1/files/${fileId}/download`;
     }
 
@@ -2861,6 +2879,12 @@
 
     showAuthOverlay() {
       this.dom.authOverlay.classList.add('visible');
+      this.state.pending2FAUserId = null;
+      this.dom.authTotpInput.required = false;
+      this.dom.authTotpInput.value = '';
+      this.dom.authPasswordInput.disabled = false;
+      this.dom.authPasswordInput.value = '';
+      this.dom.authUsernameInput.readOnly = false;
       this.dom.totpGroup.style.display = 'none';
       this.dom.authUsernameInput.focus();
     }
@@ -2870,6 +2894,8 @@
       const username = this.dom.authUsernameInput.value.trim();
       const password = this.dom.authPasswordInput.value;
       const totpCode = this.dom.authTotpInput.value.trim();
+      if (this.dom.authSubmitBtn.disabled) return;
+      this.dom.authSubmitBtn.disabled = true;
 
       try {
         if (this.state.pending2FAUserId) {
@@ -2883,6 +2909,9 @@
 
         if (data?.totp_required) {
           this.state.pending2FAUserId = data.user_id;
+          this.dom.authPasswordInput.value = '';
+          this.dom.authPasswordInput.disabled = true;
+          this.dom.authUsernameInput.readOnly = true;
           this.dom.totpGroup.style.display = 'flex';
           this.dom.authTotpInput.required = true;
           this.dom.authTotpInput.focus();
@@ -2893,13 +2922,18 @@
         this.onLoginSuccess(data?.user);
       } catch (err) {
         this.showToast(err.message || 'Authentication failed', 'error');
+      } finally {
+        this.dom.authSubmitBtn.disabled = false;
       }
     }
 
     onLoginSuccess(user) {
+      this.dom.authLoginForm.reset();
+      this.state.pending2FAUserId = null;
       this.state.user = user;
       this.dom.authOverlay.classList.remove('visible');
       this.updateUserUI(user);
+      window.AltusMobile?.openInbox();
       this.showToast(`Welcome back, ${user.username}`, 'success');
       this.fetchCurrentFolder();
       void this.refreshStorageUsage();
@@ -2921,7 +2955,8 @@
         // Proceed with client logout
       }
       this.state.user = null;
-      window.location.href = '/';
+      if (window.AltusMobile) window.location.reload();
+      else window.location.href = '/';
     }
 
     updateUserUI(user) {
@@ -3471,6 +3506,10 @@
 
     renderPreviewItem(file) {
       const type = getFilePreviewType(file.MIME_TYPE, file.EXTENSION);
+      if (window.AltusMobile) {
+        if (type === 'audio') return window.AltusMobile.audio('open', file);
+        return window.AltusMobile.fileAction('preview', file);
+      }
       if (type === 'audio') {
         const fromTheater = this.state.preview.isOpen;
         if (fromTheater) this.closePreview();
@@ -3716,6 +3755,10 @@
       };
       mobileDock.addEventListener('change', dockPlayer);
       dockPlayer();
+      if (window.AltusMobile) {
+        window.AltusMobile.bindPlayer(player);
+        return;
+      }
 
       play.addEventListener('click', () => {
         if (media.paused || media.ended) {

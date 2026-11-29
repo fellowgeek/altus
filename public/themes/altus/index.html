@@ -12,8 +12,22 @@
   <script>
     (function() {
       try {
-        var savedTheme = localStorage.getItem('altus_theme') || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-        document.documentElement.setAttribute('data-theme', savedTheme);
+        const appearance = window.matchMedia('(prefers-color-scheme: dark)');
+        const systemTheme = () => appearance.matches ? 'dark' : 'light';
+        if (document.documentElement.dataset.appearance === 'system') {
+          const followDevice = () => {
+            const theme = systemTheme();
+            document.documentElement.dataset.theme = theme;
+            if (window.Altus) {
+              window.Altus.state.theme = theme;
+              window.Altus.applyTheme(theme);
+            }
+          };
+          followDevice();
+          appearance.addEventListener('change', followDevice);
+        } else {
+          document.documentElement.dataset.theme = localStorage.getItem('altus_theme') || systemTheme();
+        }
         var savedAccent = localStorage.getItem('altus_accent') || 'blue';
         document.documentElement.setAttribute('data-accent', savedAccent);
       } catch (e) {}
@@ -548,7 +562,7 @@
         <!-- Panel 0: Appearance & Accent Theme -->
         <div class="settings-panel active" id="panelAppearance" role="tabpanel" aria-labelledby="tabAppearanceBtn">
           <div class="appearance-section">
-            <div class="appearance-group">
+            <div class="appearance-group" id="manualThemeSettings">
               <div class="appearance-group-header">
                 <div>
                   <h4 class="appearance-group-title">Theme Mode</h4>
@@ -889,7 +903,8 @@
           </div>
           <div class="form-group" id="totpGroup" style="display: none;">
             <label class="form-label" for="authTotpInput">2FA Security Code</label>
-            <input type="text" class="form-input" id="authTotpInput" placeholder="6-digit code" maxlength="6" inputmode="numeric">
+            <input type="text" class="form-input" id="authTotpInput" placeholder="6-digit code" maxlength="6" inputmode="numeric" autocomplete="one-time-code">
+            <button type="button" class="btn-secondary" id="authRestartBtn">Back to password</button>
           </div>
         </div>
         <div class="modal-footer">
@@ -907,6 +922,6 @@
   <!-- Markdown Renderer for File Preview -->
   <script src="/themes/altus/assets/js/altus-markdown.js?v=7.2.0"></script>
   <!-- Core Altus State Manager Script -->
-  <script src="/themes/altus/assets/js/altus.js?v=7.3.6"></script>
+  <script src="/themes/altus/assets/js/altus.js?v=7.3.11"></script>
 </body>
 </html>
