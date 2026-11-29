@@ -227,6 +227,25 @@ jsonpath "$.success" == true
 jsonpath "$.data.files" count == 1
 jsonpath "$.data.files[0].NAME" == "Mona_Lisa_1.jpg"
 
+## Library search finds nested items by literal name, including their locations.
+GET https://{{host}}/api/v1/files/search?q=MONA_LISA
+HTTP 200
+[Asserts]
+jsonpath "$.data.files[*].PATH" contains "hurl_test_renamed/hurl_sub/Mona_Lisa.jpg"
+jsonpath "$.data.files[*].PATH" contains "hurl_test_renamed/hurl_sub/Mona_Lisa_1.jpg"
+
+GET https://{{host}}/api/v1/files/search?q=HURL_SUB
+HTTP 200
+[Asserts]
+jsonpath "$.data.folders[*].PATH" contains "hurl_test_renamed/hurl_sub"
+jsonpath "$.data.files" count == 0
+
+GET https://{{host}}/api/v1/files/search?q=%25
+HTTP 200
+[Asserts]
+jsonpath "$.data.files" count == 0
+jsonpath "$.data.folders" count == 0
+
 ## 4.6 Rename, move file to root test folder, and mark as favorite
 PUT https://{{host}}/api/v1/files/{{FILE_ID}}
 X-CSRF-Token: {{CSRF}}
@@ -360,6 +379,11 @@ GET https://{{host}}/api/v1/files/{{FILE_ID}}/stream
 HTTP 404
 [Asserts]
 jsonpath "$.success" == false
+
+GET https://{{host}}/api/v1/files/search?q=Mona_Lisa
+HTTP 200
+[Asserts]
+jsonpath "$.data.files" count == 0
 
 ## 6.5 Log out of the Cloud session
 POST https://{{host}}/api/v1/auth/logout

@@ -36,6 +36,11 @@
     const url = new URL(path, 'https://altus.invalid');
     const query = url.searchParams;
     if (url.pathname.endsWith('/me')) return { user: profile };
+    if (url.pathname === '/api/v1/files/search') {
+      const term = (query.get('q') || '').trim().toLowerCase();
+      const matches = row => term && row.NAME.toLowerCase().includes(term);
+      return { folders: offline.folders.filter(matches), files: offline.files.filter(matches) };
+    }
     const isFolder = url.pathname.endsWith('/folders');
     if (!isFolder && !url.pathname.endsWith('/files')) return {};
     const key = isFolder ? 'folders' : 'files';
@@ -85,7 +90,7 @@
     window.ALTUS_INITIAL_USER = profile;
     if (offline) window.AltusMobile.syncStatus('Offline · Favorites on this device');
     const script = document.createElement('script');
-    script.src = 'assets/js/altus.js?v=7';
+    script.src = 'assets/js/altus.js?v=8';
     script.onload = () => {
       window.AltusMobile.matchIcon(document.documentElement.dataset.accent || 'blue');
       call('transferInfo').then(info => updateResume(info.pending)).catch(() => {});

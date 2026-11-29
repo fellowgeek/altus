@@ -14,6 +14,7 @@ class cCloudFiles extends \ohCRUD\DB {
 
     public $httpMethods = [
         'get' => ['GET', 'HEAD'],
+        'search' => ['GET', 'HEAD'],
         'storageUsage' => ['GET', 'HEAD'],
         'upload' => ['POST'],
         'put' => ['PUT'],
@@ -26,6 +27,7 @@ class cCloudFiles extends \ohCRUD\DB {
     public $permissions = [
         'object' => 2,
         'get' => 2,
+        'search' => 2,
         'storageUsage' => 2,
         'upload' => 2,
         'put' => 2,
@@ -66,6 +68,28 @@ class cCloudFiles extends \ohCRUD\DB {
             'folder_id' => $folderId,
             'files' => $files
         ];
+        $this->output();
+    }
+
+    /** GET /api/v1/files/search?q=... searches active names across the library. */
+    public function search($request) {
+        $this->setOutputType(\ohCRUD\Core::OUTPUT_JSON);
+        $query = is_string($request->q ?? null) ? trim($request->q) : '';
+        if ($query === '') {
+            $this->error('Enter a file or folder name.', 400);
+            return $this->output();
+        }
+
+        $matches = ['status' => 'success'];
+        foreach (['folders' => 'Folders', 'files' => 'CloudFiles'] as $key => $table) {
+            $this->read($table, 'STATUS = :active AND instr(lower(NAME), lower(:query)) > 0',
+                [':active' => $this::ACTIVE, ':query' => $query], '*', 'PATH COLLATE NOCASE, ID');
+            if (!$this->success) {
+                return $this->output();
+            }
+            $matches[$key] = $this->data;
+        }
+        $this->data = $matches;
         $this->output();
     }
 

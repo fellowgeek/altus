@@ -1419,6 +1419,7 @@ html, body {
 }
 
 .folder-meta {
+  overflow-wrap: anywhere;
   font-size: var(--text-2xs);
   color: var(--color-text-muted);
 }
@@ -2341,7 +2342,10 @@ html, body {
 
 @media (max-width: 767px) {
   .app-header {
-    padding: 0 var(--space-3);
+    flex-wrap: wrap;
+    height: auto;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
   }
 
   .app-content {
@@ -2349,7 +2353,22 @@ html, body {
   }
 
   .header-search {
-    display: none; /* Can be expanded via search button on small mobile */
+    order: 1;
+    flex: 1 0 100%;
+    max-width: none;
+  }
+
+  .search-input, .search-clear-btn {
+    min-height: var(--space-12);
+  }
+
+  .search-clear-btn {
+    min-width: var(--space-12);
+    right: 0;
+  }
+
+  .search-input {
+    padding-right: var(--space-12);
   }
 
   .folders-grid {
@@ -2369,8 +2388,8 @@ html, body {
     display: none; /* FAB takes over */
   }
 
-  .files-list-table th:nth-child(2),
-  .files-list-table td:nth-child(2),
+  .files-list-table th:nth-child(4),
+  .files-list-table td:nth-child(4),
   .files-list-table th:nth-child(3),
   .files-list-table td:nth-child(3) {
     display: none; /* Hide date and type on compact mobile table */

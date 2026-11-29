@@ -8,7 +8,7 @@
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/themes/altus/assets/fonts/material-symbols-outlined.woff2">
   <link rel="icon" type="image/x-icon" href="/global/images/favicon.ico?v=2">
   <link rel="apple-touch-icon" href="/global/images/apple-touch-icon.png?v=2">
-  <link rel="stylesheet" href="/themes/altus/assets/css/altus.css?v=7.3.6">
+  <link rel="stylesheet" href="/themes/altus/assets/css/altus.css?v=7.3.7">
   <script>
     (function() {
       try {
@@ -206,7 +206,7 @@
         <div class="header-search">
           <div class="search-input-wrap">
             <span class="material-symbols-outlined search-icon">search</span>
-            <input type="search" class="search-input" id="headerSearchInput" placeholder="Search files & folders... (Press /)" autocomplete="off">
+            <input type="search" class="search-input" id="headerSearchInput" placeholder="Filter here · Enter to search all" aria-label="Filter items here, or press Enter to search all locations" enterkeyhint="search" autocomplete="off">
             <button class="search-clear-btn" id="searchClearBtn" aria-label="Clear search">
               <span class="material-symbols-outlined icon-sm">close</span>
             </button>
@@ -247,6 +247,7 @@
 
       <!-- Content Scroll Viewport -->
       <section class="app-content" id="appContent">
+        <p class="section-title" id="searchStatus" role="status" hidden></p>
         <!-- Folders Section (Task 4.5) -->
         <section class="content-section" id="foldersSection">
           <div class="section-header">
@@ -922,6 +923,6 @@
   <!-- Markdown Renderer for File Preview -->
   <script src="/themes/altus/assets/js/altus-markdown.js?v=7.2.0"></script>
   <!-- Core Altus State Manager Script -->
-  <script src="/themes/altus/assets/js/altus.js?v=7.3.11"></script>
+  <script src="/themes/altus/assets/js/altus.js?v=7.3.12"></script>
 </body>
 </html>

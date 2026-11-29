@@ -495,6 +495,7 @@
         theme: document.documentElement.dataset.theme || 'light',
         accent: normalizeAccentColor(localStorage.getItem('altus_accent')),
         searchQuery: '',
+        librarySearch: false,
         activeNav: 'root',
         isLoading: false,
         activeContextItem: null, // { type: 'folder' | 'file', data: ... }
@@ -528,6 +529,7 @@
 
       this.dom = {};
       this.searchDebounceTimer = null;
+      this.listingRequest = 0;
     }
 
     init() {
@@ -562,6 +564,7 @@
 
       // Header controls
       this.dom.headerSearchInput = document.getElementById('headerSearchInput');
+      this.dom.searchStatus = document.getElementById('searchStatus');
       this.dom.searchClearBtn = document.getElementById('searchClearBtn');
       this.dom.viewGridBtn = document.getElementById('viewGridBtn');
       this.dom.viewListBtn = document.getElementById('viewListBtn');
@@ -775,6 +778,18 @@
         }
       });
 
+      searchPanel.addEventListener('submit', event => {
+        event.preventDefault();
+        const query = this.dom.headerSearchInput.value.trim();
+        if (!query) return;
+        clearTimeout(this.searchDebounceTimer);
+        this.state.searchQuery = query;
+        this.state.librarySearch = true;
+        this.dom.headerSearchInput.blur();
+        this.renderLoadingSkeletons();
+        this.fetchCurrentFolder();
+      });
+
       // Search Inputs
       this.dom.headerSearchInput?.addEventListener('input', (e) => {
         const query = e.target.value;
@@ -864,7 +879,7 @@
       });
 
       this.dom.navMyCloud?.addEventListener('click', () => {
-        if (this.state.activeNav === 'root' && Number(this.state.currentFolderId) === 0) {
+        if (!this.state.librarySearch && this.state.activeNav === 'root' && Number(this.state.currentFolderId) === 0) {
           if (window.innerWidth >= 1024) {
             this.toggleCloudTree();
           } else {
@@ -1229,6 +1244,7 @@
     }
 
     async setNav(navName) {
+      this.exitLibrarySearch();
       this.state.activeNav = navName;
       this.updateSidebarNavState();
 
@@ -1247,6 +1263,7 @@
     }
 
     async navigateToFolder(folderId = 0, updateHash = true) {
+      this.exitLibrarySearch();
       if (this.state.activeNav !== 'root') {
         this.state.activeNav = 'root';
       }
@@ -1271,8 +1288,23 @@
     }
 
     async fetchCurrentFolder() {
+      const request = ++this.listingRequest;
       this.state.isLoading = true;
       try {
+        if (this.state.librarySearch) {
+          const query = this.state.searchQuery;
+          this.dom.searchStatus.hidden = false;
+          this.dom.searchStatus.textContent = 'Searching…';
+          const response = await AltusAPI.request('/api/v1/files/search?q=' + encodeURIComponent(query), { method: 'GET' });
+          if (request !== this.listingRequest) return;
+          this.state.folders = response.data.folders;
+          this.state.files = response.data.files;
+          const scope = window.AltusMobile.offline ? 'Offline Favorites' : 'All locations';
+          this.dom.searchStatus.textContent = `${scope} · “${query}”`;
+          this.renderFolders();
+          this.renderFiles();
+          return;
+        }
         if (this.state.activeNav === 'favorites') {
           const [foldersRes, filesRes, allFoldersRes] = await Promise.all([
             AltusAPI.getFavoriteFolders(this.state.sort),
@@ -1280,6 +1312,7 @@
             AltusAPI.getAllFolders()
           ]);
 
+          if (request !== this.listingRequest) return;
           this.state.folders = foldersRes?.data?.folders || [];
           this.state.files = filesRes?.data?.files || [];
           this.state.allFolders = allFoldersRes?.data?.folders || [];
@@ -1297,10 +1330,11 @@
 
         const [foldersRes, filesRes, allFoldersRes] = await Promise.all([
           AltusAPI.getFolders(this.state.currentFolderId, this.state.sort),
-          AltusAPI.getFiles(this.state.currentFolderId, this.state.sort, this.state.searchQuery),
+          AltusAPI.getFiles(this.state.currentFolderId, this.state.sort),
           AltusAPI.getAllFolders()
         ]);
 
+        if (request !== this.listingRequest) return;
         this.state.folders = foldersRes?.data?.folders || [];
         this.state.files = filesRes?.data?.files || [];
         this.state.allFolders = allFoldersRes?.data?.folders || [];
@@ -1319,9 +1353,18 @@
         this.renderFolders();
         this.renderFiles();
       } catch (err) {
+        if (request !== this.listingRequest) return;
+        if (this.state.librarySearch) {
+          this.state.folders = [];
+          this.state.files = [];
+          this.renderFolders();
+          this.renderFiles();
+          this.dom.emptyState.style.display = 'none';
+          this.dom.searchStatus.textContent = 'Search failed. Submit the search to retry.';
+        }
         this.showToast(err.message || 'Error loading directory', 'error');
       } finally {
-        this.state.isLoading = false;
+        if (request === this.listingRequest) this.state.isLoading = false;
       }
     }
 
@@ -1595,6 +1638,10 @@
     // 6. Folder Card Rendering (Task 4.5 & Task 5.2/5.3)
     // =======================================================================
 
+    resultPath(item) {
+      return this.state.librarySearch ? `<div class="search-result-path">${escapeHtml(item.PATH)}</div>` : '';
+    }
+
     renderFolders() {
       const grid = this.dom.foldersGrid;
       const countBadge = this.dom.foldersCountBadge;
@@ -1627,6 +1674,7 @@
             <span class="material-symbols-outlined folder-icon" style="color: ${escapeHtml(folderColor)};">folder</span>
             <div class="folder-details">
               <span class="folder-name" title="${escapeHtml(folder.NAME)}">${escapeHtml(folder.NAME)}</span>
+              ${this.resultPath(folder)}
             </div>
           </div>
           <div class="folder-actions-row">
@@ -1674,7 +1722,7 @@
       const searching = !!this.state.searchQuery.trim();
       const totalItems = (searching ? this.getFilteredFolders() : this.state.folders).length + files.length;
       this.dom.emptyStateTitle.textContent = searching ? 'No matches' : 'This folder is empty';
-      this.dom.emptyStateDesc.textContent = searching ? 'Try a different file or folder name.' : 'Upload files, create subfolders, or click Quick Sync to reconcile storage.';
+      this.dom.emptyStateDesc.textContent = searching ? (this.state.librarySearch ? 'Try a different file or folder name.' : 'Tap Search on the keyboard to search all locations.') : 'Upload files, create subfolders, or click Quick Sync to reconcile storage.';
       this.dom.emptyStateActionBtn.style.display = searching ? 'none' : '';
       if (totalItems === 0) {
         this.dom.filesSection.style.display = 'none';
@@ -1736,6 +1784,7 @@
                 <span class="material-symbols-outlined icon-md">info</span>
               </button>
             </div>
+            ${this.resultPath(file)}
           </div>
         `;
 
@@ -1792,6 +1841,7 @@
               <span class="material-symbols-outlined table-file-icon" style="color: ${color};">${icon}</span>
               <span class="table-file-name" title="${escapeHtml(file.NAME)}">${escapeHtml(file.NAME)}</span>
             </div>
+            ${this.resultPath(file)}
           </td>
           <td class="table-actions-cell">
             <button class="btn-icon-subtle file-menu-btn" aria-label="Info and actions for ${escapeHtml(file.NAME)}" title="File info and actions">
@@ -1911,9 +1961,26 @@
       return this.sortFiles(list);
     }
 
+    exitLibrarySearch(query = '') {
+      if (!this.state.librarySearch) return;
+      this.state.searchQuery = query;
+      this.dom.headerSearchInput.value = query;
+      this.dom.searchClearBtn.classList.toggle('visible', !!query);
+      this.state.librarySearch = false;
+      this.dom.searchStatus.hidden = true;
+      this.state.files = [];
+      this.state.folders = [];
+    }
+
     handleSearchInput(query) {
       this.state.searchQuery = query;
       clearTimeout(this.searchDebounceTimer);
+      if (this.state.librarySearch) {
+        this.exitLibrarySearch(query);
+        this.renderLoadingSkeletons();
+        this.fetchCurrentFolder();
+        return;
+      }
       this.searchDebounceTimer = setTimeout(() => {
         this.renderFolders();
         this.renderFiles();

@@ -205,13 +205,14 @@ final class AltusSession {
     func api(_ payload: [String: Any]) async throws -> [String: Any] {
         guard let server, let path = payload["path"] as? String,
               let parts = URLComponents(string: path), parts.scheme == nil, parts.host == nil,
-              parts.path.range(of: #"^/api/v1/(auth/(me|csrfToken|login|verify|logout)|files(/([0-9]+|storageUsage))?|folders(/[0-9]+)?)$"#, options: .regularExpression) != nil,
+              parts.path.range(of: #"^/api/v1/(auth/(me|csrfToken|login|verify|logout)|files(/([0-9]+|storageUsage|search))?|folders(/[0-9]+)?)$"#, options: .regularExpression) != nil,
               var destination = URLComponents(url: server.appendingPathComponent(String(parts.path.dropFirst())), resolvingAgainstBaseURL: false) else {
             throw MobileError.message("Unsupported Altus request.")
         }
         destination.percentEncodedQuery = parts.percentEncodedQuery
         guard let url = destination.url, let method = payload["method"] as? String,
               ["GET","POST","PUT","DELETE"].contains(method) else { throw MobileError.message("Invalid request.") }
+        if parts.path == "/api/v1/files/search", method != "GET" { throw MobileError.message("Invalid search request.") }
         let logout = parts.path == "/api/v1/auth/logout"
         defer { if logout { clearSession() } }
         if method != "GET" && csrf.isEmpty {
