@@ -4,6 +4,8 @@ import MediaPlayer
 @MainActor
 final class Playback: NSObject {
     private let player = AVPlayer()
+    private let sessionQueue = DispatchQueue(label: "app.altus.audio-session", qos: .userInitiated)
+    private var pendingOpen: UUID?
     private var metadata: [String: Any] = [:]
     private var metadataTask: Task<Void, Never>?
     private var observation: NSKeyValueObservation?
@@ -28,10 +30,22 @@ final class Playback: NSObject {
         }
     }
 
-    func open(id: Int, name: String, size: Int, asset: AVURLAsset) throws {
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playback, mode: .default)
-        try session.setActive(true)
+    func open(id: Int, name: String, size: Int, asset: AVURLAsset) async throws {
+        let request = UUID()
+        pendingOpen = request
+        defer { if pendingOpen == request { pendingOpen = nil } }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            sessionQueue.async {
+                do {
+                    let session = AVAudioSession.sharedInstance()
+                    try session.setCategory(.playback, mode: .default)
+                    try session.setActive(true)
+                    continuation.resume()
+                } catch { continuation.resume(throwing: error) }
+            }
+        }
+        // A stop, sign-out, or newer track may arrive while the audio route is activating.
+        guard pendingOpen == request else { throw CancellationError() }
         if id != trackID {
             let item = AVPlayerItem(asset: asset)
             player.replaceCurrentItem(with: item)
@@ -105,7 +119,8 @@ final class Playback: NSObject {
     }
 
     func stop() {
-        guard trackID != 0 else { return }
+        guard trackID != 0 || pendingOpen != nil else { return }
+        pendingOpen = nil
         metadataTask?.cancel()
         observation = nil
         metadata = [:]
@@ -115,7 +130,9 @@ final class Playback: NSObject {
         title = ""
         resumeAfterInterruption = false
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        sessionQueue.async {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         changed?(state)
     }
 

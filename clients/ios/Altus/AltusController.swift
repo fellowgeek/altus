@@ -323,7 +323,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                 case "audio":
                     if fields["command"] as? String == "open" {
                         let id = OfflineLibrary.integer(fields["ID"])
-                        try playback.open(id: id, name: fields["NAME"] as? String ?? "", size: OfflineLibrary.integer(fields["SIZE"]), asset: client.audioAsset(id, file: fields))
+                        try await playback.open(id: id, name: fields["NAME"] as? String ?? "", size: OfflineLibrary.integer(fields["SIZE"]), asset: client.audioAsset(id, file: fields))
                     } else {
                         try playback.control(fields["command"] as? String ?? "", position: fields["position"] as? Double)
                     }
