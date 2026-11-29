@@ -74,6 +74,9 @@ class cCloudAuth extends \ohCRUD\DB {
                 'totp_enabled' => ((int) ($user->TOTP ?? 0) === 1)
             ]
         ];
+        if ($token === null && ($payload->request_api_token ?? false) === true) {
+            $this->includeAccountToken((int) $user->ID);
+        }
         $this->output();
     }
 
@@ -115,7 +118,25 @@ class cCloudAuth extends \ohCRUD\DB {
                 'totp_enabled' => true
             ]
         ];
+        if (($payload->request_api_token ?? false) === true) {
+            $this->includeAccountToken((int) $user->ID);
+        }
         $this->output();
+    }
+
+    // Only a completed interactive sign-in can return the existing ohCRUD token.
+    private function includeAccountToken(int $userId): void {
+        $stmt = $this->db->prepare('SELECT HASH,TOKEN FROM Users WHERE ID=? AND STATUS=1');
+        $stmt->execute([$userId]);
+        $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+        $secret = !empty($row['TOKEN']) ? $this->decryptText($row['TOKEN']) : false;
+        if (!$row || !is_string($secret) || strlen($secret) !== 40 || strlen($row['HASH'] ?? '') !== 40) {
+            $this->data = null;
+            $this->error('This account needs an ohCRUD API token before pairing a Mac.', 409);
+            return;
+        }
+        $this->includeOutputHeader('Cache-Control: no-store');
+        $this->data['api_token'] = $row['HASH'] . $secret;
     }
 
     /**

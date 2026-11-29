@@ -121,6 +121,8 @@ class cCloudFiles extends \ohCRUD\DB {
      */
     public function upload($request) {
         $this->setOutputType(\ohCRUD\Core::OUTPUT_JSON);
+        $syncLock = \app\models\DesktopChanges::guard($this);
+        if (!$syncLock) { return; }
 
         $userId = isset($_SESSION['User']->ID) ? (int) $_SESSION['User']->ID : 2;
         $folderId = isset($_POST['folder_id']) ? (int) $_POST['folder_id'] : (isset($request->folder_id) ? (int) $request->folder_id : 0);
@@ -176,6 +178,11 @@ class cCloudFiles extends \ohCRUD\DB {
 
         $rawFilename = basename($uploadInfo['name']);
         $safeFilename = cFolders::sanitizeSegment($rawFilename);
+        if (isset($_SERVER['HTTP_X_ALTUS_CURSOR']) && ($rawFilename !== $safeFilename || $safeFilename === '')) {
+            $this->error('Unsupported file name.', 400);
+            $this->output();
+            return;
+        }
         if ($safeFilename === '') {
             $safeFilename = 'file_' . time();
         }
@@ -268,6 +275,9 @@ class cCloudFiles extends \ohCRUD\DB {
             $fileId = (int) $this->db->lastInsertId();
         }
 
+        if (isset($_SERVER['HTTP_X_ALTUS_CURSOR'])) {
+            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db, $userId));
+        }
         $this->data = [
             'status' => 'success',
             'file' => [
@@ -292,6 +302,8 @@ class cCloudFiles extends \ohCRUD\DB {
      */
     public function put($request) {
         $this->setOutputType(\ohCRUD\Core::OUTPUT_JSON);
+        $syncLock = \app\models\DesktopChanges::guard($this);
+        if (!$syncLock) { return; }
 
         $userId = isset($_SESSION['User']->ID) ? (int) $_SESSION['User']->ID : 2;
         $fileId = isset($request->id) ? (int) $request->id : 0;
@@ -346,9 +358,14 @@ class cCloudFiles extends \ohCRUD\DB {
             }
 
             if (file_exists($newPhysicalPath)) {
-                $this->error('A file with that name already exists in target destination.', 409);
-                $this->output();
-                return;
+                $caseTarget = cFolders::caseRenameTarget($oldPhysicalPath, $newPhysicalPath, $newRelativePath);
+                if ($caseTarget !== null) {
+                    $newPhysicalPath = $caseTarget;
+                } else {
+                    $this->error('A file with that name already exists in target destination.', 409);
+                    $this->output();
+                    return;
+                }
             }
 
             if (!rename($oldPhysicalPath, $newPhysicalPath)) {
@@ -381,6 +398,9 @@ class cCloudFiles extends \ohCRUD\DB {
             ]
         );
 
+        if (isset($_SERVER['HTTP_X_ALTUS_CURSOR'])) {
+            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db, $userId));
+        }
         $this->data = [
             'status' => 'success',
             'file' => [
@@ -403,6 +423,8 @@ class cCloudFiles extends \ohCRUD\DB {
         }
         $request = $table;
         $this->setOutputType(\ohCRUD\Core::OUTPUT_JSON);
+        $syncLock = \app\models\DesktopChanges::guard($this);
+        if (!$syncLock) { return; }
 
         $userId = isset($_SESSION['User']->ID) ? (int) $_SESSION['User']->ID : 2;
         $fileId = isset($request->id) ? (int) $request->id : 0;
@@ -422,7 +444,11 @@ class cCloudFiles extends \ohCRUD\DB {
 
         $physicalPath = cFolders::resolvePhysicalPath($file->PATH);
         if ($physicalPath && file_exists($physicalPath)) {
-            @unlink($physicalPath);
+            if (!unlink($physicalPath)) {
+                $this->error('Could not remove the file from storage.', 500);
+                $this->output();
+                return;
+            }
         }
 
         $now = date('Y-m-d H:i:s');
@@ -435,6 +461,9 @@ class cCloudFiles extends \ohCRUD\DB {
             ]
         );
 
+        if (isset($_SERVER['HTTP_X_ALTUS_CURSOR'])) {
+            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db, $userId));
+        }
         $this->data = [
             'status' => 'success',
             'deleted_id' => $fileId

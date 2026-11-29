@@ -89,6 +89,16 @@ class cStream extends \ohCRUD\DB {
             return;
         }
 
+        if (isset($_SERVER['HTTP_X_ALTUS_REVISION'])) {
+            $lock = \app\models\DesktopChanges::lock(false);
+            $version = $this->db->prepare("SELECT MAX(revision) FROM DesktopChanges WHERE owner=? AND kind='file' AND id=?");
+            $version->execute([$userId, $fileId]);
+            if ((string) $version->fetchColumn() !== $_SERVER['HTTP_X_ALTUS_REVISION'] ||
+                $this->db->query('SELECT epoch FROM DesktopIdentity')->fetchColumn() !== ($_SERVER['HTTP_X_ALTUS_EPOCH'] ?? '')) {
+                http_response_code(412);
+                return;
+            }
+        }
         $mCloudFiles = new mCloudFiles();
         $file = $mCloudFiles->getFileById($fileId, $userId);
         if (!$file) {
@@ -149,7 +159,13 @@ class cStream extends \ohCRUD\DB {
             header('Cache-Control: private, no-transform, no-store, must-revalidate');
             header('Pragma: no-cache');
             header('Expires: 0');
-            readfile($physicalPath);
+            $stream = fopen($physicalPath, 'rb');
+            if ($stream) {
+                // The opened inode remains readable across an atomic upload or rename.
+                if (isset($lock)) { flock($lock, LOCK_UN); }
+                fpassthru($stream);
+                fclose($stream);
+            }
             exit;
         }
 

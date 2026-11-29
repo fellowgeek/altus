@@ -236,7 +236,7 @@ class Users extends \ohCRUD\DB {
                 $hash = substr($token, 0, 40);
                 $APIToken = substr($token, 40, 40);
             } else {
-                $this->log('warning', 'Invalid token length', [$token]);
+                $this->log('warning', 'Invalid token length');
                 // Delay to mitigate brute force and timing attacks
                 usleep(rand(500000, 1000000));
                 return false;
@@ -254,14 +254,15 @@ class Users extends \ohCRUD\DB {
 
             // Return if user was not found
             if ($user === false) {
-                $this->log('warning', 'Invalid token hash', [$token]);
+                $this->log('warning', 'Invalid token hash');
                 // Delay to mitigate brute force and timing attacks
                 usleep(rand(500000, 1000000));
                 return false;
             }
 
             // Decrypt and compare user token
-            if ($this->decryptText($user->TOKEN) === $APIToken) {
+            $secret = !empty($user->TOKEN) ? $this->decryptText($user->TOKEN) : false;
+            if (is_string($secret) && hash_equals($secret, $APIToken)) {
                 $user->loggedIn = true;
 
                 // Remove sensitive information
@@ -271,7 +272,7 @@ class Users extends \ohCRUD\DB {
                 $this->regenerateSession();
                 $this->setSession('User', $user);
             } else {
-                $this->log('warning', 'Invalid token', [$token]);
+                $this->log('warning', 'Invalid token');
                 // Delay to mitigate brute force and timing attacks
                 usleep(rand(500000, 1000000));
                 return false;

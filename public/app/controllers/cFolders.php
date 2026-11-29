@@ -77,6 +77,8 @@ class cFolders extends \ohCRUD\DB {
      */
     public function post($request) {
         $this->setOutputType(\ohCRUD\Core::OUTPUT_JSON);
+        $syncLock = \app\models\DesktopChanges::guard($this);
+        if (!$syncLock) { return; }
 
         $userId = isset($_SESSION['User']->ID) ? (int) $_SESSION['User']->ID : 2;
         $payload = $request->payload ?? null;
@@ -170,6 +172,9 @@ class cFolders extends \ohCRUD\DB {
             $newId = (int) $this->db->lastInsertId();
         }
 
+        if (isset($_SERVER['HTTP_X_ALTUS_CURSOR'])) {
+            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db, $userId));
+        }
         $this->data = [
             'status' => 'success',
             'folder' => [
@@ -189,6 +194,8 @@ class cFolders extends \ohCRUD\DB {
      */
     public function put($request) {
         $this->setOutputType(\ohCRUD\Core::OUTPUT_JSON);
+        $syncLock = \app\models\DesktopChanges::guard($this);
+        if (!$syncLock) { return; }
 
         $userId = isset($_SESSION['User']->ID) ? (int) $_SESSION['User']->ID : 2;
         $folderId = isset($request->id) ? (int) $request->id : 0;
@@ -261,9 +268,14 @@ class cFolders extends \ohCRUD\DB {
             }
 
             if (file_exists($newPhysicalPath)) {
-                $this->error('Target destination already exists on disk.', 409);
-                $this->output();
-                return;
+                $caseTarget = cFolders::caseRenameTarget($oldPhysicalPath, $newPhysicalPath, $newRelativePath);
+                if ($caseTarget !== null) {
+                    $newPhysicalPath = $caseTarget;
+                } else {
+                    $this->error('Target destination already exists on disk.', 409);
+                    $this->output();
+                    return;
+                }
             }
 
             if (!rename($oldPhysicalPath, $newPhysicalPath)) {
@@ -298,6 +310,9 @@ class cFolders extends \ohCRUD\DB {
             ]
         );
 
+        if (isset($_SERVER['HTTP_X_ALTUS_CURSOR'])) {
+            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db, $userId));
+        }
         $this->data = [
             'status' => 'success',
             'folder' => [
@@ -321,6 +336,8 @@ class cFolders extends \ohCRUD\DB {
         }
         $request = $table;
         $this->setOutputType(\ohCRUD\Core::OUTPUT_JSON);
+        $syncLock = \app\models\DesktopChanges::guard($this);
+        if (!$syncLock) { return; }
 
         $userId = isset($_SESSION['User']->ID) ? (int) $_SESSION['User']->ID : 2;
         $folderId = isset($request->id) ? (int) $request->id : 0;
@@ -342,7 +359,14 @@ class cFolders extends \ohCRUD\DB {
         if ($physicalPath !== false && is_dir($physicalPath)) {
             // Preserve the final path component so a folder symlink is unlinked.
             $deletePath = rtrim(__ALTUS_STORAGE_PATH__, '/') . '/' . ltrim($folder->PATH, '/');
-            if (!self::recursiveDeleteDirectory($deletePath)) {
+            if (isset($_SERVER['HTTP_X_ALTUS_CURSOR'])) {
+                // rmdir also refuses a child created on disk after the inventory check.
+                if (is_link($deletePath) || !@rmdir($deletePath)) {
+                    $this->error('Could not remove the empty folder. Refresh its contents.', 409);
+                    $this->output();
+                    return;
+                }
+            } elseif (!self::recursiveDeleteDirectory($deletePath)) {
                 $this->error('Could not completely remove the folder from storage.', 500);
                 $this->output();
                 return;
@@ -356,27 +380,30 @@ class cFolders extends \ohCRUD\DB {
         // Soft delete child files
         $this->run(
             "UPDATE CloudFiles SET STATUS = 0, MDATE = :MDATE, MUSER = :MUSER
-             WHERE FOLDER_ID = :FOLDER_ID OR PATH LIKE :PREFIX",
+             WHERE FOLDER_ID = :FOLDER_ID OR substr(PATH, 1, length(:PREFIX)) = :PREFIX",
             [
                 ':MDATE' => $now,
                 ':MUSER' => $userId,
                 ':FOLDER_ID' => $folderId,
-                ':PREFIX' => $prefix . '%'
+                ':PREFIX' => $prefix
             ]
         );
 
         // Soft delete child folders and current folder
         $this->run(
             "UPDATE Folders SET STATUS = 0, MDATE = :MDATE, MUSER = :MUSER
-             WHERE ID = :ID OR PATH LIKE :PREFIX",
+             WHERE ID = :ID OR substr(PATH, 1, length(:PREFIX)) = :PREFIX",
             [
                 ':MDATE' => $now,
                 ':MUSER' => $userId,
                 ':ID' => $folderId,
-                ':PREFIX' => $prefix . '%'
+                ':PREFIX' => $prefix
             ]
         );
 
+        if (isset($_SERVER['HTTP_X_ALTUS_CURSOR'])) {
+            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db, $userId));
+        }
         $this->data = [
             'status' => 'success',
             'deleted_id' => $folderId
@@ -393,8 +420,8 @@ class cFolders extends \ohCRUD\DB {
         $now = date('Y-m-d H:i:s');
 
         // Update descendant folders
-        $folders = $this->db->prepare("SELECT ID, PATH FROM Folders WHERE STATUS = 1 AND PATH LIKE :PREFIX");
-        $folders->execute([':PREFIX' => $oldPrefixWithSlash . '%']);
+        $folders = $this->db->prepare("SELECT ID, PATH FROM Folders WHERE STATUS = 1 AND substr(PATH, 1, length(:PREFIX)) = :PREFIX");
+        $folders->execute([':PREFIX' => $oldPrefixWithSlash]);
         $folderRows = $folders->fetchAll(\PDO::FETCH_OBJ);
 
         $deleteFolderTombstone = $this->db->prepare("DELETE FROM Folders WHERE PATH_HASH = :PATH_HASH AND STATUS = 0 AND ID != :ID");
@@ -416,8 +443,8 @@ class cFolders extends \ohCRUD\DB {
         }
 
         // Update descendant files
-        $files = $this->db->prepare("SELECT ID, PATH FROM CloudFiles WHERE STATUS = 1 AND PATH LIKE :PREFIX");
-        $files->execute([':PREFIX' => $oldPrefixWithSlash . '%']);
+        $files = $this->db->prepare("SELECT ID, PATH FROM CloudFiles WHERE STATUS = 1 AND substr(PATH, 1, length(:PREFIX)) = :PREFIX");
+        $files->execute([':PREFIX' => $oldPrefixWithSlash]);
         $fileRows = $files->fetchAll(\PDO::FETCH_OBJ);
 
         $deleteFileTombstone = $this->db->prepare("DELETE FROM CloudFiles WHERE PATH_HASH = :PATH_HASH AND STATUS = 0 AND ID != :ID");
@@ -437,6 +464,18 @@ class cFolders extends \ohCRUD\DB {
                 ':ID' => $fRow->ID
             ]);
         }
+    }
+
+    // A case-insensitive volume can resolve both spellings to one directory entry.
+    public static function caseRenameTarget(string $old, string $new, string $requested): ?string {
+        $name = basename($requested);
+        if (dirname($old) !== dirname($new) || strcasecmp(basename($old), $name) !== 0 ||
+            is_link($old) || is_link($new) || fileinode($old) !== fileinode($new)) {
+            return null;
+        }
+        $entries = scandir(dirname($old));
+        if (!$entries || in_array($name, $entries, true)) { return null; }
+        return dirname($old) . '/' . $name;
     }
 
     /**

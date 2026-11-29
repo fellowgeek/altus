@@ -37,6 +37,7 @@ define('__OHCRUD_ENDPOINTS__', [
     '/api/v1/auth/' => 'app\controllers\cCloudAuth',
     '/api/v1/user/' => 'app\controllers\cUserSettings',
     '/api/v1/user/totp/' => 'app\controllers\cUserSettings',
+    '/api/v1/desktop/' => 'app\controllers\cDesktop',
     '/api/v1/sync/' => 'app\controllers\cSync',
     '/api/v1/folders/' => 'app\controllers\cFolders',
     '/api/v1/files/' => 'app\controllers\cCloudFiles',

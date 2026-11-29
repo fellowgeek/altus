@@ -34,6 +34,8 @@ class cSync extends \ohCRUD\DB {
      */
     public function executeSync($request) {
         $this->setOutputType(\ohCRUD\Core::OUTPUT_JSON);
+        $syncLock = \app\models\DesktopChanges::guard($this);
+        if (!$syncLock) { return; }
         $startTime = microtime(true);
 
         $storagePath = __ALTUS_STORAGE_PATH__;
