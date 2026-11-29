@@ -26,7 +26,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                 let previous = self.lastPath
                 self.lastPath = path.status
                 if previous != nil && previous != path.status {
-                    self.webView.evaluateJavaScript("void window.AltusMobile?.refreshConnection()", completionHandler: nil)
+                    _ = try? await self.webView.evaluateJavaScript("void window.AltusMobile?.refreshConnection()")
                 }
             }
         }
@@ -125,7 +125,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
         Task {
             do {
                 for item in session.items { try await SharedInbox.stage(item.itemProvider) }
-                webView.evaluateJavaScript("void window.AltusMobile.openInbox()", completionHandler: nil)
+                _ = try? await webView.evaluateJavaScript("void window.AltusMobile.openInbox()")
             } catch {
                 webView.callAsyncJavaScript("window.Altus.showToast(message, 'error')", arguments: ["message": error.localizedDescription], in: nil, in: .page) { _ in }
             }
@@ -139,7 +139,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                 try await Task.detached {
                     for url in urls { _ = try SharedInbox.stage(url, suggestedName: nil) }
                 }.value
-                webView.evaluateJavaScript("void window.AltusMobile.openInbox()", completionHandler: nil)
+                _ = try? await webView.evaluateJavaScript("void window.AltusMobile.openInbox()")
             } catch {
                 webView.callAsyncJavaScript("window.Altus.showToast(message, 'error')", arguments: ["message": error.localizedDescription], in: nil, in: .page) { _ in }
             }
@@ -165,7 +165,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                     try await Task.detached(priority: .utility) {
                         _ = try ScannedDocument.stage(pageCount: scan.pageCount) { scan.imageOfPage(at: $0) }
                     }.value
-                    self.webView.evaluateJavaScript("void window.AltusMobile.openInbox()", completionHandler: nil)
+                    _ = try? await self.webView.evaluateJavaScript("void window.AltusMobile.openInbox()")
                 } catch { self.showScanError(error) }
             }
         }
@@ -182,7 +182,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
 
     @objc func altusRequest(_ parameters: [String: String]) {
         guard let id = parameters["id"], UUID(uuidString: id) != nil else { return }
-        Task { @MainActor in
+        Task { @MainActor [self] in
             do {
                 let bytes = Data((parameters["payload"] ?? "{}").utf8)
                 let fields = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] ?? [:]
@@ -299,7 +299,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                     let url = try SharedInbox.file(item)
                     if parameters["action"] == "upload" {
                         let folder = OfflineLibrary.integer(fields["folder"])
-                        let task = Task {
+                        let task = Task { [self] in
                             try await client.upload(url, folder: folder) { [weak self] fraction in
                                 Task { @MainActor in
                                     self?.webView.callAsyncJavaScript("window.AltusMobile?.uploadProgress(id, fraction)",

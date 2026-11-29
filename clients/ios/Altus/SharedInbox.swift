@@ -51,11 +51,12 @@ enum SharedInbox {
         guard let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .data) == true }) else {
             throw CocoaError(.fileReadUnsupportedScheme)
         }
+        let suggestedName = provider.suggestedName
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
                 do {
                     guard let url else { throw error ?? CocoaError(.fileNoSuchFile) }
-                    _ = try SharedInbox.stage(url, suggestedName: provider.suggestedName)
+                    _ = try SharedInbox.stage(url, suggestedName: suggestedName)
                     continuation.resume()
                 } catch { continuation.resume(throwing: error) }
             }
