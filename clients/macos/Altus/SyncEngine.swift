@@ -115,7 +115,7 @@ actor SyncEngine {
     }
 
     private func ignored(_ path: String) -> Bool {
-        path.split(separator: "/").contains { $0.hasPrefix(".") || $0 == "Thumbs.db" || $0 == "desktop.ini" }
+        path.split(separator: "/").contains { $0.hasPrefix(".") || $0 == "Icon\r" || $0 == "Thumbs.db" || $0 == "desktop.ini" }
     }
 
     private func recover(_ url: URL, conflict: Bool) throws {

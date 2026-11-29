@@ -15,12 +15,19 @@ final class cDesktop extends \ohCRUD\DB {
         } else {
             $lock = DesktopChanges::lock();
             DesktopChanges::install($this->db);
-            $head = DesktopChanges::cursor($this->db, $owner);
+            $head = DesktopChanges::cursor($this->db);
+            $epoch = $this->db->query('SELECT epoch FROM DesktopIdentity')->fetchColumn();
+            if (($request->revision_only ?? '') === '1') {
+                $this->includeOutputHeader('Cache-Control: private, no-store');
+                $this->data = ['revision' => $epoch . '/' . $head];
+                $this->output();
+                return;
+            }
             $until = min($head, (int) ($request->until ?? $head));
             $stmt = $this->db->prepare('SELECT revision,kind,id,path,size,active FROM DesktopChanges
-                WHERE owner=? AND revision>? AND revision<=? ORDER BY revision LIMIT 512');
-            $stmt->execute([$owner, (int) ($request->after ?? 0), $until]);
-            $this->data = ['epoch' => $this->db->query('SELECT epoch FROM DesktopIdentity')->fetchColumn(),
+                WHERE revision>? AND revision<=? ORDER BY revision LIMIT 512');
+            $stmt->execute([(int) ($request->after ?? 0), $until]);
+            $this->data = ['epoch' => $epoch,
                 'owner' => $owner, 'until' => $until, 'items' => $stmt->fetchAll(\PDO::FETCH_ASSOC)];
         }
         $this->output();

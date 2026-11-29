@@ -568,6 +568,8 @@
       this.dom = {};
       this.searchDebounceTimer = null;
       this.listingRequest = 0;
+      this.libraryRevision = null;
+      this.libraryWatch = null;
     }
 
     init() {
@@ -576,6 +578,12 @@
       this.applyAccent(this.state.accent);
       this.bindEvents();
       this.bindDragAndDrop();
+      if (!window.AltusMobile) {
+        document.addEventListener('visibilitychange', () => this.watchLibrary());
+        window.addEventListener('pageshow', () => this.watchLibrary());
+        window.addEventListener('pagehide', () => this.stopLibraryWatch());
+        this.watchLibrary();
+      }
       this.applyViewMode(this.state.viewMode);
       if (this.dom.sortSelect) {
         this.dom.sortSelect.value = this.state.sort;
@@ -588,6 +596,49 @@
         this.handleInitialRoute();
         void this.refreshStorageUsage();
       }
+    }
+
+    stopLibraryWatch() {
+      this.libraryWatch?.abort();
+      this.libraryWatch = null;
+      clearTimeout(this.libraryWatchTimer);
+    }
+
+    watchLibrary() {
+      if (document.hidden || !this.state.user || window.AltusMobile) {
+        this.stopLibraryWatch();
+        return;
+      }
+      if (this.libraryWatch) return;
+      const watch = new AbortController();
+      this.libraryWatch = watch;
+      const poll = async () => {
+        let delay = 3000;
+        try {
+          const response = await fetch('/api/v1/desktop/?revision_only=1', {
+            signal: watch.signal, credentials: 'same-origin', cache: 'no-store'
+          });
+          if (watch.signal.aborted) return;
+          if (response.status === 401) {
+            this.handleUnauthenticated();
+            return;
+          }
+          if (response.status === 501) return; // Desktop journal requires SQLite.
+          if (!response.ok) throw new Error();
+          const { data } = await response.json();
+          if (typeof data?.revision !== 'string') throw new Error();
+          if (!watch.signal.aborted && data.revision !== this.libraryRevision && !this.state.isLoading) {
+            if (await this.fetchCurrentFolder(true) && !watch.signal.aborted) {
+              this.libraryRevision = data.revision;
+              void this.refreshStorageUsage();
+            }
+          }
+        } catch {
+          delay = 10000;
+        }
+        if (!watch.signal.aborted) this.libraryWatchTimer = setTimeout(poll, delay);
+      };
+      void poll();
     }
 
     cacheDOM() {
@@ -1335,14 +1386,14 @@
       await this.fetchCurrentFolder();
     }
 
-    async fetchCurrentFolder() {
+    async fetchCurrentFolder(background = false) {
       const request = ++this.listingRequest;
       this.state.isLoading = true;
       try {
         if (this.state.librarySearch) {
           const query = this.state.searchQuery;
           this.dom.searchStatus.hidden = false;
-          this.dom.searchStatus.textContent = 'Searching all locations…';
+          if (!background) this.dom.searchStatus.textContent = 'Searching all locations…';
           const response = await AltusAPI.request('/api/v1/files/search?q=' + encodeURIComponent(query));
           if (request !== this.listingRequest) return;
           this.state.folders = response.data.folders;
@@ -1350,7 +1401,7 @@
           this.dom.searchStatus.textContent = `All locations · “${query}”`;
           this.renderFolders();
           this.renderFiles();
-          return;
+          return true;
         }
         if (this.state.activeNav === 'favorites') {
           const [foldersRes, filesRes, allFoldersRes] = await Promise.all([
@@ -1373,7 +1424,7 @@
           this.renderSidebarFolderTree();
           this.renderFolders();
           this.renderFiles();
-          return;
+          return true;
         }
 
         const [foldersRes, filesRes, allFoldersRes] = await Promise.all([
@@ -1392,6 +1443,11 @@
           this.expandAncestorsOf(this.state.currentFolderId);
         }
 
+        if (background && this.state.currentFolderId && !this.state.allFolders.some(f => Number(f.ID) === this.state.currentFolderId)) {
+          await this.navigateToFolder(0);
+          return false;
+        }
+
         // Update Breadcrumbs
         const serverBreadcrumbs = foldersRes?.data?.breadcrumbs || [];
         this.updateBreadcrumbs(serverBreadcrumbs);
@@ -1400,7 +1456,9 @@
         this.renderSidebarFolderTree();
         this.renderFolders();
         this.renderFiles();
+        return true;
       } catch (err) {
+        if (background) return false;
         if (request !== this.listingRequest) return;
         if (this.state.librarySearch) {
           this.state.folders = [];
@@ -1817,11 +1875,19 @@
       const countBadge = this.dom.filesCountBadge;
       if (!container) return;
 
+      if (this.state.selectedFileIds.size) {
+        const ids = new Set(this.state.files.map(file => file.ID));
+        for (const id of this.state.selectedFileIds) {
+          if (!ids.has(id)) this.state.selectedFileIds.delete(id);
+        }
+        this.updateSelectionBar();
+      }
       const files = this.getFilteredFiles();
       countBadge.textContent = files.length;
 
       const totalItems = this.getFilteredFolders().length + files.length;
       if (totalItems === 0) {
+        container.replaceChildren();
         this.dom.filesSection.style.display = 'none';
         const filtering = !!this.state.searchQuery.trim();
         this.dom.emptyStateTitle.textContent = filtering ? 'No matching items' : 'This folder is empty';
@@ -3016,6 +3082,7 @@
       this.dom.authLoginForm.reset();
       this.state.pending2FAUserId = null;
       this.state.user = user;
+      this.watchLibrary();
       this.dom.authOverlay.classList.remove('visible');
       this.updateUserUI(user);
       window.AltusMobile?.openInbox();
@@ -3026,6 +3093,8 @@
 
     handleUnauthenticated() {
       this.dismissAudioPlayer();
+      this.stopLibraryWatch();
+      this.libraryRevision = null;
       this.state.user = null;
       this.storageUsageRequest = null;
       this.renderStorageUsage(null);
@@ -3039,6 +3108,8 @@
       } catch (e) {
         // Proceed with client logout
       }
+      this.stopLibraryWatch();
+      this.libraryRevision = null;
       this.state.user = null;
       if (window.AltusMobile) window.location.reload();
       else window.location.href = '/';

@@ -4,11 +4,19 @@ Altus stores your files on your own computer or server. Upload, organize, search
 and preview files in a browser, with private downloads and two-factor sign-in.
 Your files keep their names and folders in `storage/`.
 
+**One server, one file library.** Altus is designed for personal use by a single
+user. If you add more accounts with cloud access, they all see and sync the same
+files and folders. An edit, rename, or deletion by one account affects everyone
+using that server. Each account has its own sign-in credentials and two-factor
+authentication settings.
+
 ![Altus landing page with a blue sky, cloud backdrop, and an Open cloud button](docs/screenshots/landing-page.png)
 
 Choose **Docker for local development** or **Ubuntu for a server**. Run commands
 in a terminal on the machine you are setting up, from the checkout folder unless
 stated otherwise. Do not run both setups against the same database.
+
+For the Mac menu bar sync client, see the [Mac setup guide](clients/macos/README.md), including [why macOS may ask for your Keychain password](clients/macos/README.md#why-macos-asks-for-a-keychain-password).
 
 ## Local development with Docker
 

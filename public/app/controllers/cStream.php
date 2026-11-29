@@ -91,8 +91,8 @@ class cStream extends \ohCRUD\DB {
 
         if (isset($_SERVER['HTTP_X_ALTUS_REVISION'])) {
             $lock = \app\models\DesktopChanges::lock(false);
-            $version = $this->db->prepare("SELECT MAX(revision) FROM DesktopChanges WHERE owner=? AND kind='file' AND id=?");
-            $version->execute([$userId, $fileId]);
+            $version = $this->db->prepare("SELECT MAX(revision) FROM DesktopChanges WHERE kind='file' AND id=?");
+            $version->execute([$fileId]);
             if ((string) $version->fetchColumn() !== $_SERVER['HTTP_X_ALTUS_REVISION'] ||
                 $this->db->query('SELECT epoch FROM DesktopIdentity')->fetchColumn() !== ($_SERVER['HTTP_X_ALTUS_EPOCH'] ?? '')) {
                 http_response_code(412);

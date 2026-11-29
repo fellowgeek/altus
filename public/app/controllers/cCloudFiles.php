@@ -276,7 +276,7 @@ class cCloudFiles extends \ohCRUD\DB {
         }
 
         if (isset($_SERVER['HTTP_X_ALTUS_CURSOR'])) {
-            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db, $userId));
+            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db));
         }
         $this->data = [
             'status' => 'success',
@@ -399,7 +399,7 @@ class cCloudFiles extends \ohCRUD\DB {
         );
 
         if (isset($_SERVER['HTTP_X_ALTUS_CURSOR'])) {
-            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db, $userId));
+            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db));
         }
         $this->data = [
             'status' => 'success',
@@ -462,7 +462,7 @@ class cCloudFiles extends \ohCRUD\DB {
         );
 
         if (isset($_SERVER['HTTP_X_ALTUS_CURSOR'])) {
-            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db, $userId));
+            header('X-Altus-Cursor: ' . \app\models\DesktopChanges::cursor($this->db));
         }
         $this->data = [
             'status' => 'success',

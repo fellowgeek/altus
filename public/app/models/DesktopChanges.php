@@ -6,7 +6,25 @@ use PDO;
 // Journal writes share the transaction of the corresponding inventory row.
 final class DesktopChanges {
     public static function install(PDO $db): void {
+        if ($db->query("SELECT 1 FROM sqlite_master WHERE name='desktop_shared_item'")->fetchColumn()) {
+            return;
+        }
+        // Existing Macs have already passed revisions from other creators.
+        // Publish a complete current inventory above every saved account cursor.
         if ($db->query("SELECT 1 FROM sqlite_master WHERE name='DesktopIdentity'")->fetchColumn()) {
+            $db->beginTransaction();
+            try {
+                foreach (['Folders' => 'folder', 'CloudFiles' => 'file'] as $table => $kind) {
+                    $size = $kind === 'file' ? 'SIZE' : '0';
+                    $db->exec("INSERT INTO DesktopChanges(owner,kind,id,path,size,active)
+                        SELECT USER_ID,'$kind',ID,PATH,$size,STATUS FROM $table WHERE STATUS=1");
+                }
+                $db->exec('CREATE INDEX desktop_shared_item ON DesktopChanges(kind,id,revision)');
+                $db->commit();
+            } catch (\Throwable $error) {
+                $db->rollBack();
+                throw $error;
+            }
             return;
         }
         new mFolders();
@@ -18,7 +36,7 @@ final class DesktopChanges {
             $db->exec("CREATE TABLE DesktopChanges(revision INTEGER PRIMARY KEY AUTOINCREMENT,
                 owner INTEGER, kind TEXT, id INTEGER, path TEXT, size INTEGER, active INTEGER)");
             $db->exec("CREATE INDEX desktop_owner_revision ON DesktopChanges(owner, revision)");
-            $db->exec("CREATE INDEX desktop_item ON DesktopChanges(owner, kind, id, revision)");
+            $db->exec("CREATE INDEX desktop_shared_item ON DesktopChanges(kind,id,revision)");
             foreach (['Folders' => 'folder', 'CloudFiles' => 'file'] as $table => $kind) {
                 $size = $kind === 'file' ? 'SIZE' : '0';
                 $columns = 'owner,kind,id,path,size,active';
@@ -58,10 +76,8 @@ final class DesktopChanges {
         return $handle;
     }
 
-    public static function cursor(PDO $db, int $owner): int {
-        $stmt = $db->prepare('SELECT MAX(revision) FROM DesktopChanges WHERE owner=?');
-        $stmt->execute([$owner]);
-        return (int) $stmt->fetchColumn();
+    public static function cursor(PDO $db): int {
+        return (int) $db->query('SELECT MAX(revision) FROM DesktopChanges')->fetchColumn();
     }
 
     public static function guard(\ohCRUD\DB $controller) {
@@ -71,8 +87,8 @@ final class DesktopChanges {
         $db = $controller->db;
         $owner = (int) ($_SESSION['User']->ID ?? 0);
         if (!$owner || $controller->config['DRIVER'] !== 'SQLITE' ||
-            !$db->query("SELECT 1 FROM sqlite_master WHERE name='DesktopIdentity'")->fetchColumn() ||
-            !ctype_digit($expected) || self::cursor($db, $owner) !== (int) $expected ||
+            !$db->query("SELECT 1 FROM sqlite_master WHERE name='desktop_shared_item'")->fetchColumn() ||
+            !ctype_digit($expected) || self::cursor($db) !== (int) $expected ||
             $db->query('SELECT epoch FROM DesktopIdentity')->fetchColumn() !== ($_SERVER['HTTP_X_ALTUS_EPOCH'] ?? '')) {
             $controller->error('Cloud inventory changed. Refresh and retry.', 412);
             $controller->output();

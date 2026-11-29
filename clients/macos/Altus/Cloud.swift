@@ -78,11 +78,28 @@ actor Cloud {
         guard (fields["user"] as? [String: Any])?["id"] as? Int == owner else { throw PairingRequired() }
     }
 
+    func checkSignInServer() async throws {
+        let fields: [String: Any]
+        do { (fields, _) = try await json("auth/csrfToken") }
+        catch let error as HTTPError where [200, 301, 302, 404].contains(error.status) {
+            throw SyncError("Altus couldn’t be found at this address. Check the server URL.")
+        }
+        guard let token = fields["csrf_token"] as? String, !token.isEmpty else {
+            throw SyncError("Altus couldn’t be found at this address. Check the server URL.")
+        }
+    }
+
     // Called only after the server has verified password and any required TOTP.
     func signIn(_ path: String, credentials: [String: String], owner: Int?) async throws -> Bool {
         var body: [String: Any] = credentials
         body["request_api_token"] = true
-        let (fields, _) = try await json(path, method: "POST", body: body)
+        let fields: [String: Any]
+        do { (fields, _) = try await json(path, method: "POST", body: body) }
+        catch let error as HTTPError where error.status == 401 {
+            throw SyncError(path == "auth/verify"
+                ? "Invalid or expired authenticator code. Enter the current code and try again."
+                : "Invalid username or password. Check your credentials and try again.")
+        }
         if fields["totp_required"] as? Bool == true { return false }
         guard let id = (fields["user"] as? [String: Any])?["id"] as? Int,
               owner == nil || id == owner else { throw SyncError("Sign in with the account paired with this folder.") }

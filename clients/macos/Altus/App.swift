@@ -27,6 +27,7 @@ final class Model: ObservableObject {
     @Published var active = false
     @Published var signedIn = false
     @Published var challenge = false
+    @Published var signInError: String?
     @Published var authenticating = false
     @Published var account = ""
     @Published var pair: Pair?
@@ -90,6 +91,7 @@ final class Model: ObservableObject {
     @objc private func wake() { schedule() }
     func authenticate(server: String, username: String, password: String, code: String) async {
         guard !authenticating, !restoring, !disconnecting else { return }
+        signInError = nil
         authenticating = true
         defer { authenticating = false }
         do {
@@ -98,13 +100,14 @@ final class Model: ObservableObject {
                 client = cloud
                 _ = try await client.signIn("auth/verify", credentials: ["code": code], owner: pair?.owner)
             } else {
-                let address = server.contains("://") ? server : "https://" + server
-                guard let url = URL(string: address), url.scheme == "https", url.host != nil, url.user == nil,
+                let input = server.trimmingCharacters(in: .whitespacesAndNewlines)
+                let address = input.contains("://") ? input : "https://" + input
+                guard let url = URL(string: address), url.scheme == "https", url.host?.isEmpty == false, url.user == nil,
                       url.password == nil, url.query == nil, url.fragment == nil else { throw SyncError("Enter an HTTPS Altus server address.") }
                 if let pair, url != pair.server { throw SyncError("Sign in to the server paired with this folder.") }
                 client = Cloud(url)
                 cloud = client
-                _ = try await client.json("auth/csrfToken")
+                try await client.checkSignInServer()
                 if try await !client.signIn("auth/login", credentials: ["username": username, "password": password], owner: pair?.owner) {
                     challenge = true
                     status = "Enter your authenticator code."
@@ -112,7 +115,17 @@ final class Model: ObservableObject {
                 }
             }
             try await complete(client)
-        } catch { status = error.localizedDescription }
+        } catch {
+            let message: String
+            if let network = error as? URLError,
+               [.cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .timedOut, .notConnectedToInternet].contains(network.code) {
+                message = "Couldn’t reach the Altus server. Check the address and your network connection."
+            } else {
+                message = error.localizedDescription
+            }
+            signInError = message
+            status = message
+        }
     }
 
     private func complete(_ client: Cloud) async throws {
@@ -153,7 +166,9 @@ final class Model: ObservableObject {
         engine = try SyncEngine(pair: pair, cloud: cloud) { [weak self] progress in
             await self?.progress(progress)
         }
-        watcher = FolderWatch(try pair.root()) { [weak self] in
+        let folder = try pair.root()
+        SyncFolderIcon.apply(to: folder, pairing: pair.database, defaults: defaults)
+        watcher = FolderWatch(folder) { [weak self] in
             guard let self else { return }
             self.debounce?.cancel()
             self.debounce = Task {
@@ -221,6 +236,7 @@ final class Model: ObservableObject {
         debounce?.cancel()
         worker?.cancel()
         await worker?.value
+        if let pair { SyncFolderIcon.remove(from: pair, defaults: defaults) }
         let previous = cloud ?? pair.map { Cloud($0.server) }
         cloud = nil
         pair = nil
@@ -231,6 +247,7 @@ final class Model: ObservableObject {
         defaults.removeObject(forKey: "paused")
         challenge = false
         account = ""
+        signInError = nil
         status = "Connect to Altus"
         do { try await previous?.forget() }
         catch { status = error.localizedDescription }
@@ -267,13 +284,25 @@ struct Preferences: View {
                         TextField("Username", text: $username)
                         SecureField("Password", text: $password)
                     }
+                    if let message = model.signInError {
+                        Label(message, systemImage: "exclamationmark.circle")
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Button(model.challenge ? "Verify" : "Sign In") {
                         Task {
                             await model.authenticate(server: server, username: username, password: password, code: code)
-                            password = ""; code = ""
+                            if model.signedIn || model.challenge { password = "" }
+                            if model.signedIn { code = "" }
                         }
                     }.keyboardShortcut(.defaultAction).disabled(model.authenticating || (model.challenge ? code.isEmpty : server.isEmpty || username.isEmpty || password.isEmpty))
-                    if model.challenge { Button("Back to Sign In") { model.challenge = false } }
+                    if model.challenge {
+                        Button("Back to Sign In") {
+                            model.challenge = false
+                            model.signInError = nil
+                            code = ""
+                        }.disabled(model.authenticating)
+                    }
                 }
                 if model.pair != nil {
                     Button("Disconnect…") { disconnecting = true }
@@ -305,15 +334,35 @@ struct Preferences: View {
             }
             Section {
                 Toggle("Launch at login", isOn: Binding(get: { model.login }, set: model.setLogin))
-                LabeledContent("Status") { Text(model.status).textSelection(.enabled) }
+                if model.signedIn || model.status != model.signInError {
+                    LabeledContent("Status") { Text(model.status).textSelection(.enabled) }
+                }
             }
         }.formStyle(.grouped).frame(width: 480).fixedSize(horizontal: false, vertical: true)
             .onAppear { if let pair = model.pair { server = pair.server.absoluteString }; model.login = SMAppService.mainApp.status == .enabled }
     }
 }
 
-private final class MenuGear: NSImageView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+private enum MenuGear {
+    static let frames: [NSImage] = {
+        guard let symbol = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil) else { return [] }
+        let count = 80
+        return (0..<count).map { step in
+            let image = NSImage(size: NSSize(width: 20, height: 20), flipped: false) { bounds in
+                guard let context = NSGraphicsContext.current?.cgContext else { return false }
+                context.saveGState()
+                defer { context.restoreGState() }
+                context.translateBy(x: bounds.midX, y: bounds.midY)
+                context.rotate(by: -2 * .pi * CGFloat(step) / CGFloat(count))
+                let scale = 18 / max(symbol.size.width, symbol.size.height)
+                let width = symbol.size.width * scale, height = symbol.size.height * scale
+                symbol.draw(in: NSRect(x: -width / 2, y: -height / 2, width: width, height: height))
+                return true
+            }
+            image.isTemplate = true
+            return image
+        }
+    }()
 }
 
 @MainActor
@@ -322,35 +371,40 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var item: NSStatusItem!
     var window: NSWindow?
     var observation: Any?
-    private let imageView = MenuGear()
+    private var gearTimer: Timer?
+    private var gearFrame = 0
+
+    private func animateGear(_ active: Bool) {
+        guard active, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, !MenuGear.frames.isEmpty else {
+            gearTimer?.invalidate()
+            gearTimer = nil
+            gearFrame = 0
+            item.button?.image = MenuGear.frames.first
+            return
+        }
+        guard gearTimer == nil else { return }
+        let timer = Timer(timeInterval: 4.0 / Double(MenuGear.frames.count), repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.gearFrame = (self.gearFrame + 1) % MenuGear.frames.count
+                self.item.button?.image = MenuGear.frames[self.gearFrame]
+            }
+        }
+        gearTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        if let button = item.button {
-            imageView.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "Altus")
-            imageView.frame = NSRect(x: (button.bounds.width - 18)/2, y: (button.bounds.height - 18)/2, width: 18, height: 18)
-            imageView.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
-            imageView.wantsLayer = true
-            button.addSubview(imageView)
-            if let layer = imageView.layer {
-                layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
-                layer.position = CGPoint(x: imageView.frame.midX, y: imageView.frame.midY)
-            }
-            button.setAccessibilityLabel("Altus")
-        }
+        item.button?.imagePosition = .imageOnly
+        item.button?.image = MenuGear.frames.first
+        item.button?.setAccessibilityLabel("Altus")
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         observation = model.$active.combineLatest(model.$status).sink { [weak self] active, status in
             self?.item.button?.toolTip = "Altus · " + status
-            guard let layer = self?.imageView.layer else { return }
-            if active && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                guard layer.animation(forKey: "sync") == nil else { return }
-                let turn = CABasicAnimation(keyPath: "transform.rotation.z")
-                turn.toValue = -2 * Double.pi
-                turn.duration = 4
-                turn.repeatCount = .infinity
-                layer.add(turn, forKey: "sync")
-            } else { layer.removeAnimation(forKey: "sync") }
+            self?.animateGear(active)
         }
         if model.pair == nil { settings() }
     }

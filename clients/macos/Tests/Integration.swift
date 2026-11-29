@@ -9,7 +9,11 @@ import Foundation
         let fixture = URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath()
         let server = URL(string: "http://127.0.0.1:" + CommandLine.arguments[2])!
         let cloud = Cloud(server)
-        _ = try await cloud.json("auth/csrfToken")
+        try await cloud.checkSignInServer()
+        do {
+            _ = try await cloud.signIn("auth/login", credentials: ["username":"user", "password":"wrong-fixture-password"], owner: nil)
+            throw SyncError("Expected the server to reject incorrect credentials")
+        } catch let error as SyncError where error.message.hasPrefix("Invalid username or password") {}
         guard try await cloud.signIn("auth/login", credentials: ["username":"user", "password":"user"], owner: nil) else {
             throw SyncError("Expected password-only pairing")
         }
@@ -31,6 +35,46 @@ import Foundation
         }
         func check(_ dir: URL, _ name: String, _ expected: String) throws {
             guard try String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8) == expected else { throw SyncError("Mismatch at \(name)") }
+        }
+        // Bootstrap a library with a visible child beneath another owner's folders.
+        let leaf = "Test/Gloop/Booop"
+        try fm.createDirectory(at: storage.appendingPathComponent(leaf), withIntermediateDirectories: true)
+        try write(storage, leaf + "/nested.txt", "nested cloud")
+        _ = try await cloud.json("folders/")
+        _ = try await cloud.json("files/")
+        _ = try await cloud.json("sync/", method: "POST")
+        func fixtureSQL(_ statement: String) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+            process.arguments = [fixture.appendingPathComponent("database.sqlite3").path, statement]
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { throw SyncError("Could not prepare shared-library fixture") }
+        }
+        try fixtureSQL("UPDATE Folders SET USER_ID=1 WHERE PATH IN ('Test','Test/Gloop'); UPDATE CloudFiles SET USER_ID=1 WHERE NAME='nested.txt'")
+        let visible = try await cloud.page(after: 0, until: nil)
+        guard visible.items.contains(where: { $0.path == leaf }),
+              visible.items.contains(where: { $0.path == "Test" }) else { throw SyncError("Incorrect fixture inventory") }
+        try await settle()
+        try check(local, leaf + "/nested.txt", "nested cloud")
+        try await settle(.receive)
+        try check(local, leaf + "/nested.txt", "nested cloud")
+        guard try await cloud.page(after: 0, until: nil).until == visible.until else {
+            throw SyncError("Initial sync changed the mixed-ownership inventory")
+        }
+        let other = Cloud(server)
+        _ = try await other.json("auth/csrfToken")
+        _ = try await other.json("auth/login", method: "POST", body: ["username":"admin", "password":"admin"])
+        let otherView = try await other.page(after: 0, until: nil)
+        guard otherView.owner != visible.owner, otherView.items == visible.items, otherView.until == visible.until else {
+            throw SyncError("Accounts received different libraries")
+        }
+        // A paired Mac with a legacy account cursor must receive every active path on upgrade.
+        try fixtureSQL("DROP INDEX desktop_shared_item")
+        let upgrade = try await cloud.page(after: visible.until, until: nil)
+        guard Set(upgrade.items.map(\.path)) == Set(visible.items.map(\.path)),
+              try await cloud.page(after: upgrade.until, until: nil).items.isEmpty else {
+            throw SyncError("Existing Mac did not receive a one-time shared inventory")
         }
         _ = try await cloud.page(after: 0, until: nil)
         try write(storage, "first.txt", "cloud")
