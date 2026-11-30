@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Look up request routing, authentication, SQLite, and sessions." />
+    <title>The ohCRUD framework in Altus · Altus docs</title>
+    <link rel="icon" href="../assets/altus.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/site.css?v=2" />
+    <script defer src="../assets/site.js?v=1"></script>
+  </head>
+  <body class="guide-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <a class="brand" href="../index.html" aria-label="Altus home"
+          ><img src="../assets/altus.svg" alt="" width="34" height="34" />Altus</a
+        >
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav" hidden>
+          <span class="icon" aria-hidden="true">&#xe5d2;</span><span>Menu</span>
+        </button>
+        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+          <a href="../index.html#platforms">Platforms</a>
+          <a href="../docs.html">Docs</a>
+          <a href="../privacy.html">Privacy</a>
+          <a class="repo-link" href="https://github.com/fellowgeek/altus"
+            >GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <header class="guide-heading">
+        <div class="wrap">
+          <a class="back-link" href="../docs.html"
+            >Documentation<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+          >
+          <h1>The ohCRUD framework in Altus</h1>
+        </div>
+      </header>
+      <div class="wrap article-layout">
+        <nav class="article-nav" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#request-handling">Request handling</a>
+          <a href="#site-content-and-configuration">Site content and configuration</a>
+        </nav>
+        <article class="prose" id="article">
+          <p>
+            Altus uses ohCRUD to route requests, authenticate accounts, query SQLite, and render the public
+            landing page. The default configuration for a new server lives in the
+            <a href="https://github.com/fellowgeek/altus/blob/main/public/settings.sample.php"
+              >Ubuntu settings sample</a
+            >
+            and the
+            <a href="https://github.com/fellowgeek/altus/blob/main/public/settings.docker.sample.php"
+              >Docker development sample</a
+            >. Use the <a href="install.html">Altus install guide</a> to create the settings and database as a
+            pair.
+          </p>
+
+          <h2 id="request-handling">Request handling</h2>
+
+          <div class="table-wrap" role="region" aria-label="Framework reference table" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Component</th>
+                  <th>Responsibility</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><a href="router.html">Router</a></td>
+                  <td>
+                    Resolves URLs and HTTP methods, checks request origin, permissions, and CSRF tokens, then
+                    invokes a controller.
+                  </td>
+                </tr>
+                <tr>
+                  <td><a href="core.html">Core</a></td>
+                  <td>
+                    Formats responses, manages sessions, and supplies error handling, logging, and caching.
+                  </td>
+                </tr>
+                <tr>
+                  <td><a href="database.html">DB</a></td>
+                  <td>
+                    Runs parameterized queries through PDO and exposes results and errors to controllers.
+                  </td>
+                </tr>
+                <tr>
+                  <td><a href="users.html">Users</a></td>
+                  <td>
+                    Verifies passwords, handles two-factor challenges, and authenticates account tokens.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The cloud API is mounted at <code>/api/v1/</code>. CMS and admin APIs use the separate
+            <code>/ohcrud/</code> prefix configured in the settings samples. The
+            <a href="https://github.com/fellowgeek/altus/blob/main/public/routes.php">route table</a> also
+            selects the CMS as the default page handler. <a href="development.html">Cloud API examples</a>
+          </p>
+
+          <h2 id="site-content-and-configuration">Site content and configuration</h2>
+
+          <p>
+            <code>public/settings.php</code> selects the SQLite database, storage directory, installation
+            secret, logging options, and default CMS theme. Preserve it with the database when moving a
+            server. The native installer creates the initial schema and accounts. Docker development settings
+            enable schema creation on demand. <a href="operations.html">Backups and migration</a>
+          </p>
+
+          <p>
+            The CMS stores landing-page content in SQLite and renders it with an HTML layout. An administrator
+            can edit the page, manage accounts, and inspect logs. The cloud file browser has its own shell and
+            uses the API for file operations. <a href="admin.html">Admin guide</a> ·
+            <a href="themes.html">Theme layouts</a> · <a href="architecture.html">Cloud architecture</a>
+          </p>
+
+          <div class="article-end">
+            <a class="back-link" href="../docs.html"
+              >All guides<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+            ><a class="text-link" href="https://github.com/fellowgeek/altus/blob/main/docs/DOCUMENTATION.md"
+              >View source on GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+            >
+          </div>
+        </article>
+      </div>
+    </main>
+    <footer class="site-foot">
+      <div class="wrap footer-inner">
+        <small>© 2026 Erfan Reed</small>
+        <nav aria-label="Footer navigation">
+          <a href="../docs.html">Documentation</a>
+          <a href="../privacy.html">Privacy policy</a>
+          <a href="https://github.com/fellowgeek/altus/blob/main/LICENSE">MIT license</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

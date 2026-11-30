@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Find the templates behind the CMS and cloud browser." />
+    <title>Landing page and cloud themes · Altus docs</title>
+    <link rel="icon" href="../assets/altus.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/site.css?v=2" />
+    <script defer src="../assets/site.js?v=1"></script>
+  </head>
+  <body class="guide-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <a class="brand" href="../index.html" aria-label="Altus home"
+          ><img src="../assets/altus.svg" alt="" width="34" height="34" />Altus</a
+        >
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav" hidden>
+          <span class="icon" aria-hidden="true">&#xe5d2;</span><span>Menu</span>
+        </button>
+        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+          <a href="../index.html#platforms">Platforms</a>
+          <a href="../docs.html">Docs</a>
+          <a href="../privacy.html">Privacy</a>
+          <a class="repo-link" href="https://github.com/fellowgeek/altus"
+            >GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <header class="guide-heading">
+        <div class="wrap">
+          <a class="back-link" href="../docs.html"
+            >Documentation<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+          >
+          <h1>Landing page and cloud themes</h1>
+        </div>
+      </header>
+      <div class="wrap article-layout">
+        <nav class="article-nav" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#change-the-public-page">Change the public page</a>
+          <a href="#change-the-file-browser">Change the file browser</a>
+        </nav>
+        <article class="prose" id="article">
+          <p>
+            The landing page and the signed-in file browser use different templates. Choose the one that owns
+            the screen you want to change.
+          </p>
+
+          <div class="table-wrap" role="region" aria-label="Customize a server theme table" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Screen</th>
+                  <th>Template</th>
+                  <th>How it is rendered</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Public landing page at <code>/</code></td>
+                  <td>
+                    <a
+                      href="https://github.com/fellowgeek/altus/blob/main/public/themes/altus-site/index.html"
+                      >altus-site</a
+                    >
+                  </td>
+                  <td>The CMS inserts content from SQLite into the selected theme and layout.</td>
+                </tr>
+                <tr>
+                  <td>File browser at <code>/cloud/</code></td>
+                  <td>
+                    <a href="https://github.com/fellowgeek/altus/blob/main/public/themes/altus/index.html"
+                      >altus</a
+                    >
+                  </td>
+                  <td>The cloud controller serves the app shell and injects the current session state.</td>
+                </tr>
+                <tr>
+                  <td>CMS editor, tables, and logs</td>
+                  <td>
+                    <a href="https://github.com/fellowgeek/altus/tree/main/public/themes/admin">admin</a>
+                  </td>
+                  <td>The CMS chooses a layout for the requested admin action.</td>
+                </tr>
+                <tr>
+                  <td>iPhone and iPad</td>
+                  <td>
+                    <a href="https://github.com/fellowgeek/altus/tree/main/clients/ios/Altus/www"
+                      >bundled mobile interface</a
+                    >
+                  </td>
+                  <td>Xcode packages the mobile assets in the app.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h2 id="change-the-public-page">Change the public page</h2>
+
+          <p>
+            To change text or images on a running site, sign in as an administrator and open
+            <code>/?action=edit</code>. The <code>Pages</code> row selects the theme and layout. The supplied
+            settings default to theme <code>altus-site</code> and layout <code>index</code>. To change the
+            HTML around the content, edit the theme’s <code>index.html</code>. The
+            <a href="https://github.com/fellowgeek/altus/blob/main/private/cms/landing.html"
+              >landing page seed</a
+            >
+            supplies the initial content for new Ubuntu installs.
+            <a href="admin.html">CMS administration</a> ·
+            <a href="operations.html#cms-landing-page">Reinstall the seed</a>
+          </p>
+
+          <p>
+            The CMS replaces <code>{{CMS:TITLE}}</code> and <code>{{CMS:CONTENT}}</code> with the page title
+            and rendered body, and processes asset tags such as <code>{{CMS:STYLESHEET}}</code> and
+            <code>{{CMS:JAVASCRIPT}}</code>. Keep theme assets alongside their layout.
+            <a href="https://github.com/fellowgeek/altus/blob/main/public/app/controllers/cCMS.php"
+              >CMS rendering</a
+            >
+          </p>
+
+          <h2 id="change-the-file-browser">Change the file browser</h2>
+
+          <p>
+            The browser uses semantic HTML, plain JavaScript, and CSS custom properties for its light and dark
+            themes. The cloud controller adds file modification times to the main CSS and JavaScript URLs so a
+            new version is fetched after an edit.
+            <a href="https://github.com/fellowgeek/altus/blob/main/public/app/controllers/cApp.php"
+              >Cloud shell controller</a
+            >
+            · <a href="https://github.com/fellowgeek/altus/blob/main/DESIGN.md">Design system</a> ·
+            <a href="https://github.com/fellowgeek/altus/blob/main/PRODUCT.md">Product conventions</a>
+          </p>
+
+          <div class="article-end">
+            <a class="back-link" href="../docs.html"
+              >All guides<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+            ><a class="text-link" href="https://github.com/fellowgeek/altus/blob/main/docs/Themes.md"
+              >View source on GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+            >
+          </div>
+        </article>
+      </div>
+    </main>
+    <footer class="site-foot">
+      <div class="wrap footer-inner">
+        <small>© 2026 Erfan Reed</small>
+        <nav aria-label="Footer navigation">
+          <a href="../docs.html">Documentation</a>
+          <a href="../privacy.html">Privacy policy</a>
+          <a href="https://github.com/fellowgeek/altus/blob/main/LICENSE">MIT license</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Use the cloud API and verify server and client changes." />
+    <title>Altus developer reference · Altus docs</title>
+    <link rel="icon" href="../assets/altus.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/site.css?v=2" />
+    <script defer src="../assets/site.js?v=1"></script>
+  </head>
+  <body class="guide-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <a class="brand" href="../index.html" aria-label="Altus home"
+          ><img src="../assets/altus.svg" alt="" width="34" height="34" />Altus</a
+        >
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav" hidden>
+          <span class="icon" aria-hidden="true">&#xe5d2;</span><span>Menu</span>
+        </button>
+        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+          <a href="../index.html#platforms">Platforms</a>
+          <a href="../docs.html">Docs</a>
+          <a href="../privacy.html">Privacy</a>
+          <a class="repo-link" href="https://github.com/fellowgeek/altus"
+            >GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <header class="guide-heading">
+        <div class="wrap">
+          <a class="back-link" href="../docs.html"
+            >Documentation<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+          >
+          <h1>Altus developer reference</h1>
+        </div>
+      </header>
+      <div class="wrap article-layout">
+        <nav class="article-nav" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#sign-in-and-make-a-request">Sign in and make a request</a>
+          <a href="#cloud-endpoints">Cloud endpoints</a>
+          <a href="#server-tests">Server tests</a>
+          <a href="#apple-client-builds-and-tests">Apple client builds and tests</a>
+        </nav>
+        <article class="prose" id="article">
+          <p>
+            The browser, Mac, and mobile clients share the cloud API under <code>/api/v1</code>. Run shell
+            commands below from the checkout root. <a href="architecture.html">System architecture</a> ·
+            <a href="framework.html">Framework internals</a>
+          </p>
+
+          <h2 id="sign-in-and-make-a-request">Sign in and make a request</h2>
+
+          <ol>
+            <li>
+              Fetch <code>GET /api/v1/auth/csrfToken</code>. Keep the session cookie and read
+              <code>data.csrf_token</code> from the JSON response.
+            </li>
+            <li>
+              Send <code>POST /api/v1/auth/login</code> with JSON fields <code>username</code> and
+              <code>password</code>, the cookie, and an <code>X-CSRF-Token</code> header. Keep the replacement
+              cookie and token returned by authentication.
+            </li>
+            <li>
+              If <code>data.totp_required</code> is true, send the six-digit <code>code</code> to
+              <code>POST /api/v1/auth/verify</code> in the same session. Keep the updated credentials. Use the
+              current CSRF token for every cookie-authenticated mutation, including logout.
+            </li>
+            <li>
+              Request <code>GET /api/v1/folders?parent_id=0</code> and
+              <code>GET /api/v1/files?folder_id=0</code> to list the library root. Read
+              <code>data.folders</code> and <code>data.files</code> respectively.
+            </li>
+          </ol>
+
+          <p>
+            JSON responses include <code>success</code>, <code>data</code>, and <code>errors</code>.
+            Successful stream, thumbnail, download, and ZIP requests return binary bodies. Cloud operations
+            require an account with permission level 2 or 1.
+            <a href="https://github.com/fellowgeek/altus/blob/main/public/app/controllers/cCloudAuth.php"
+              >Authentication controller</a
+            >
+            ·
+            <a href="https://github.com/fellowgeek/altus/blob/main/private/hurl/test_cloud_passes.hurl"
+              >Working HTTP examples</a
+            >
+          </p>
+
+          <h2 id="cloud-endpoints">Cloud endpoints</h2>
+
+          <p>
+            Paths in this table are relative to <code>/api/v1</code>. Replace <code>:id</code> with the
+            numeric item ID.
+          </p>
+
+          <div class="table-wrap" role="region" aria-label="Cloud API and tests table" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th>Method</th>
+                  <th>Path</th>
+                  <th>Purpose</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>GET</td>
+                  <td><code>/auth/me</code></td>
+                  <td>Read the signed-in profile and two-factor status.</td>
+                </tr>
+                <tr>
+                  <td>POST</td>
+                  <td><code>/auth/logout</code></td>
+                  <td>End the session.</td>
+                </tr>
+                <tr>
+                  <td>POST</td>
+                  <td><code>/user/password</code></td>
+                  <td>
+                    Change the password using <code>current_password</code> and <code>new_password</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td>POST</td>
+                  <td>
+                    <code>/user/totp/setup</code>, <code>/user/totp/verify</code>,
+                    <code>/user/totp/disable</code>
+                  </td>
+                  <td>
+                    Start enrollment, confirm a code, or disable two-factor sign-in with the account password.
+                  </td>
+                </tr>
+                <tr>
+                  <td>GET</td>
+                  <td><code>/folders</code>, <code>/files</code></td>
+                  <td>
+                    List by <code>parent_id</code> or <code>folder_id</code>. Both accept
+                    <code>favorites=1</code> and <code>sort</code>. Use <code>/folders?all=1</code> for the
+                    whole folder tree.
+                  </td>
+                </tr>
+                <tr>
+                  <td>GET</td>
+                  <td><code>/files/search?q=…</code>, <code>/files/storageUsage</code></td>
+                  <td>Search file and folder names across the library, or read storage usage.</td>
+                </tr>
+                <tr>
+                  <td>POST</td>
+                  <td><code>/folders</code></td>
+                  <td>
+                    Create a directory with <code>name</code> and optional <code>parent_id</code> and
+                    <code>color</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td>POST</td>
+                  <td><code>/files/upload</code></td>
+                  <td>
+                    Send multipart <code>file</code>, optional <code>folder_id</code>, and a collision policy
+                    in <code>conflict</code> (<code>keep_both</code>, <code>overwrite</code>, or
+                    <code>cancel</code>).
+                  </td>
+                </tr>
+                <tr>
+                  <td>PUT</td>
+                  <td><code>/folders/:id</code>, <code>/files/:id</code></td>
+                  <td>
+                    Rename, move, or change an item’s favorite flag with <code>{"is_favorite":1}</code> or
+                    <code>{"is_favorite":0}</code>. Folders also accept a color.
+                  </td>
+                </tr>
+                <tr>
+                  <td>DELETE</td>
+                  <td><code>/folders/:id</code>, <code>/files/:id</code></td>
+                  <td>Remove the item from storage. A folder deletion includes its contents.</td>
+                </tr>
+                <tr>
+                  <td>GET</td>
+                  <td>
+                    <code>/files/:id/stream</code>, <code>/files/:id/thumb</code>,
+                    <code>/files/:id/download</code>
+                  </td>
+                  <td>Preview a file, request an image thumbnail, or download an attachment.</td>
+                </tr>
+                <tr>
+                  <td>GET</td>
+                  <td><code>/stream/batchDownload?file_ids=1,2</code></td>
+                  <td>Download selected files in a ZIP archive.</td>
+                </tr>
+                <tr>
+                  <td>POST</td>
+                  <td><code>/sync</code></td>
+                  <td>Reconcile host-side storage changes with the file index.</td>
+                </tr>
+                <tr>
+                  <td>GET</td>
+                  <td><code>/desktop/</code></td>
+                  <td>
+                    Read a page of journal entries using <code>after</code> and optional <code>until</code>,
+                    or use <code>revision_only=1</code> to check for changes.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The <a href="https://github.com/fellowgeek/altus/blob/main/public/routes.php">route table</a> maps
+            these paths to their controllers. See
+            <a href="architecture.html#mac-sync">desktop synchronization</a> for cursor checks and session
+            renewal.
+          </p>
+
+          <h2 id="server-tests">Server tests</h2>
+
+          <p>
+            Install Docker and <a href="https://hurl.dev/">Hurl</a> on your development machine, start Docker,
+            and run from the checkout root:
+          </p>
+
+          <pre><code class="language-bash">private/hurl/test.sh
+</code></pre>
+
+          <p>
+            The runner creates a disposable Ubuntu 26.04 / PHP 8.5 / Nginx server, initializes all tables
+            through the native installer, and supplies generated account passwords to Hurl through a private
+            temporary variables file. It runs all four suites twice against the same database to verify
+            repeatability, then checks that uploaded files, active file/folder records, and the published test
+            page have been cleaned up after each pass. It requires network access for Ubuntu packages and
+            Composer; setup may take several minutes.
+          </p>
+
+          <p>
+            The temporary HTTPS listener uses an automatically assigned localhost port and a self-signed
+            certificate. Certificate verification is disabled only for this test instance. The checkout is
+            mounted read-only; code is copied into the container. Your settings, database, storage, running
+            Docker stack, and host services are untouched. Containers, logs, and temporary credentials are
+            removed on exit. <code>HOST</code> overrides are rejected to avoid accidentally testing a live
+            installation.
+          </p>
+
+          <div class="table-wrap" role="region" aria-label="Cloud API and tests table" tabindex="0">
+            <table>
+              <thead>
+                <tr>
+                  <th align="left">Suite</th>
+                  <th align="left">Coverage</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td align="left"><code>private/hurl/test_cloud_passes.hurl</code></td>
+                  <td align="left">
+                    Both accounts, session rotation/logout, folders, files, conflicts, favorites, search,
+                    thumbnails, byte ranges, ZIP downloads, sync, and cleanup
+                  </td>
+                </tr>
+                <tr>
+                  <td align="left"><code>private/hurl/test_cloud_fails.hurl</code></td>
+                  <td align="left">
+                    Anonymous guards, CSRF and method enforcement, account validation, traversal, circular
+                    moves, conflicts, missing files, and invalid ranges
+                  </td>
+                </tr>
+                <tr>
+                  <td align="left"><code>private/hurl/test_passes.hurl</code></td>
+                  <td align="left">
+                    CMS login, page creation/edit/deletion, upload validation, admin tables, and same-origin
+                    access
+                  </td>
+                </tr>
+                <tr>
+                  <td align="left"><code>private/hurl/test_fails.hurl</code></td>
+                  <td align="left">
+                    Invalid credentials/CSRF/tokens, source and storage guards, anonymous admin access, and
+                    denied cross-origin requests
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>For installer-specific checks, run either disposable integration test:</p>
+
+          <pre><code class="language-bash">private/setup/test-native.sh 26.04 8.5
+private/setup/test-native.sh 24.04 8.4 --add-php-ppa
+</code></pre>
+
+          <p>
+            Additional isolated security tests are described in
+            <a href="https://github.com/fellowgeek/altus/blob/main/private/security/README.md"
+              >private/security/README.md</a
+            >.
+          </p>
+
+          <h2 id="apple-client-builds-and-tests">Apple client builds and tests</h2>
+
+          <p>
+            <strong>Mac.</strong> Xcode supports interactive development. For an ad-hoc universal build you
+            can run on your own Mac, use the following commands. The resulting app runs in the menu bar.
+            <a href="mac.html">Mac setup and Keychain access</a>
+          </p>
+
+          <pre><code class="language-sh">xcodebuild -project clients/macos/AltusMac.xcodeproj -scheme AltusMac \
+  -configuration Release -derivedDataPath clients/macos/build \
+  ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- build
+codesign --verify --strict --deep clients/macos/build/Build/Products/Release/Altus.app
+open clients/macos/build/Build/Products/Release/Altus.app
+</code></pre>
+
+          <p>
+            For public distribution outside the Mac App Store, archive with the distributor’s Developer ID
+            Application identity and notarize the signed build.
+          </p>
+
+          <p>
+            Run <code>clients/macos/Tests/integration.sh</code> on a Mac with Xcode, Python 3, PHP 8.4 or
+            newer, and the server’s Composer dependencies installed in <code>public/vendor/</code>. It
+            exercises a temporary server and sync folders, including token renewal, moves, deletes, conflicts,
+            and receive-only behavior.
+          </p>
+
+          <p>
+            <strong>iPhone and iPad.</strong> Select an iOS 17 or later simulator in the
+            <strong>Altus</strong> scheme and choose <strong>Product → Test</strong>. Keep Xcode’s normal
+            simulator signing enabled so the app receives its shared App Group entitlement. The tests cover
+            the bundled interface, restored audio playback, offline downloads, scanned PDFs, and Share
+            Extension staging. To check offline use interactively, star a folder, wait for
+            <strong>Available offline</strong>, disconnect the simulator from your test server, and open a
+            downloaded file from Favorites. <a href="mobile.html">iOS setup and signing</a> ·
+            <a
+              href="https://github.com/fellowgeek/altus/blob/main/clients/ios/Tests/OfflineLibraryTests.swift"
+              >Test cases</a
+            >
+          </p>
+
+          <div class="article-end">
+            <a class="back-link" href="../docs.html"
+              >All guides<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+            ><a class="text-link" href="https://github.com/fellowgeek/altus/blob/main/docs/development.md"
+              >View source on GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+            >
+          </div>
+        </article>
+      </div>
+    </main>
+    <footer class="site-foot">
+      <div class="wrap footer-inner">
+        <small>© 2026 Erfan Reed</small>
+        <nav aria-label="Footer navigation">
+          <a href="../docs.html">Documentation</a>
+          <a href="../privacy.html">Privacy policy</a>
+          <a href="https://github.com/fellowgeek/altus/blob/main/LICENSE">MIT license</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

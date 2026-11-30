@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Try Docker locally or set up a persistent Ubuntu server." />
+    <title>Install Altus · Altus docs</title>
+    <link rel="icon" href="../assets/altus.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/site.css?v=2" />
+    <script defer src="../assets/site.js?v=1"></script>
+  </head>
+  <body class="guide-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <a class="brand" href="../index.html" aria-label="Altus home"
+          ><img src="../assets/altus.svg" alt="" width="34" height="34" />Altus</a
+        >
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav" hidden>
+          <span class="icon" aria-hidden="true">&#xe5d2;</span><span>Menu</span>
+        </button>
+        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+          <a href="../index.html#platforms">Platforms</a>
+          <a href="../docs.html">Docs</a>
+          <a href="../privacy.html">Privacy</a>
+          <a class="repo-link" href="https://github.com/fellowgeek/altus"
+            >GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <header class="guide-heading">
+        <div class="wrap">
+          <a class="back-link" href="../docs.html"
+            >Documentation<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+          >
+          <h1>Install Altus</h1>
+        </div>
+      </header>
+      <div class="wrap article-layout">
+        <nav class="article-nav" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#local-development-with-docker">Local development with Docker</a>
+          <a href="#ubuntu-server-installation">Ubuntu server installation</a>
+        </nav>
+        <article class="prose" id="article">
+          <p>
+            Choose Docker for a local trial or Ubuntu for a persistent server. Run the commands on the machine
+            that will hold your files. Give each installation its own database and storage. To move an
+            existing library, start with <a href="operations.html">operations</a>.
+          </p>
+
+          <h2 id="local-development-with-docker">Local development with Docker</h2>
+
+          <p>
+            You need Git, OpenSSL, Docker with Compose, and
+            <a href="https://github.com/FiloSottile/mkcert">mkcert</a> for a locally trusted HTTPS
+            certificate. Start Docker before continuing.
+          </p>
+
+          <ol>
+            <li>
+              <p>Clone the project, then enter it:</p>
+              <pre><code class="language-bash">git clone https://github.com/fellowgeek/altus.git
+cd altus
+</code></pre>
+            </li>
+            <li>
+              <p>For a <strong>new installation</strong>, prepare configuration and an empty database:</p>
+              <pre><code class="language-bash">cp public/settings.docker.sample.php public/settings.php
+touch data.sqlite3
+mkdir -p storage logs
+openssl rand -hex 16
+</code></pre>
+              <p>
+                Open <code>public/settings.php</code> in your editor. Replace
+                <code>CHANGE_ME_WITH_SETUP</code> with the 32 characters printed by the last command. Keep
+                this secret with your database. For existing data, retain its matching settings and secret
+                instead of copying the sample. Do not use native Ubuntu settings with Docker.
+              </p>
+            </li>
+            <li>
+              <p>
+                The supplied Compose file publishes ports on every network interface. For a local trial, edit
+                the two port mappings under <code>web.ports</code> in <code>docker-compose.yml</code> to bind
+                them to loopback:
+              </p>
+              <pre><code class="language-yaml">ports:
+  - "127.0.0.1:80:80"
+  - "127.0.0.1:443:443"
+</code></pre>
+              <p>Start Docker, create the local certificate, install dependencies, and start the app:</p>
+              <pre><code class="language-bash">mkcert -install
+mkcert -cert-file private/cert.pem -key-file private/key.pem localhost altus.test 127.0.0.1 ::1
+docker compose run --rm composer_installation
+docker compose up -d web php
+</code></pre>
+              <p>
+                Ports 80 and 443 must be free. Keep this development setup on your own machine; it enables
+                automatic schema creation and uses known initial passwords.
+              </p>
+              <p>
+                On Linux hosts with native bind-mount permissions, give the PHP worker access to the
+                <strong>new</strong> database and empty directories before the first visit:
+              </p>
+              <pre><code class="language-bash">docker compose exec --user root php chown www-data /data/data.sqlite3 /storage /logs
+</code></pre>
+            </li>
+            <li>
+              <p>
+                Visit the <a href="https://localhost/cloud/">local cloud sign-in page</a>. A fresh development
+                database creates <strong><code>user</code> / <code>user</code></strong> for cloud access and
+                <strong><code>admin</code> / <code>admin</code></strong> for administration. Sign in to the
+                cloud as each account and change its password under
+                <strong>Account Settings → Security</strong>. Existing databases retain their current
+                passwords. Use <code>docker compose down</code> to stop the app; files and the database remain
+                on disk.
+              </p>
+            </li>
+          </ol>
+
+          <h2 id="ubuntu-server-installation">Ubuntu server installation</h2>
+
+          <p>
+            You need an Ubuntu server, SSH access, a sudo-capable account, Git, and an HTTPS hostname with a
+            trusted certificate or HTTPS proxy. Use a checkout owned by your normal deployment account. The
+            installer configures PHP and dependencies; you configure Nginx and HTTPS separately.
+          </p>
+
+          <ol>
+            <li>
+              <p>In your <strong>server's SSH terminal</strong>, choose a parent folder for the checkout:</p>
+              <pre><code class="language-bash">sudo apt-get update
+sudo apt-get install -y git
+git clone https://github.com/fellowgeek/altus.git
+cd altus
+</code></pre>
+            </li>
+            <li>
+              <p>
+                If the library will live on a mounted drive, choose its location before running setup. See
+                <a href="operations.html#storage-and-existing-installations"
+                  >external storage and existing installations</a
+                >. For a fresh installation in the checkout, run the command for your Ubuntu version:
+              </p>
+              <pre><code class="language-bash"># Ubuntu 26.04: distribution PHP packages
+sudo ./setup.sh --php-version 8.5
+</code></pre>
+              <pre><code class="language-bash"># Ubuntu 24.04: explicitly opt into the third-party PHP package repository
+sudo ./setup.sh --php-version 8.4 --add-php-ppa
+</code></pre>
+              <p>
+                Setup creates <code>public/settings.php</code>, <code>var/data.sqlite3</code>, and the
+                <code>altus</code> service account. It restarts the selected PHP-FPM service, including any
+                other pools using it. It leaves Nginx, certificates, and firewall rules alone. Root-owned
+                deployments show a warning and require typing <strong>yes</strong>.
+              </p>
+            </li>
+            <li>
+              <p>
+                Save the generated <strong><code>user</code></strong> and
+                <strong><code>admin</code></strong> passwords shown when setup finishes. A root-only copy
+                remains in <code>var/initial-credentials.txt</code>:
+              </p>
+              <pre><code class="language-bash">sudo cat var/initial-credentials.txt
+</code></pre>
+              <p>Rerunning setup keeps existing passwords and data; it does not reset accounts.</p>
+            </li>
+            <li>
+              <p>
+                Follow the short <a href="nginx.html">Nginx and HTTPS guide</a>, choosing direct HTTPS or an
+                HTTPS proxy. It includes a Tailscale-only option and explains every placeholder. Then open
+                <strong>your configured HTTPS hostname</strong>, choose <strong>Open cloud</strong>, and sign
+                in as <code>user</code>. The footer <strong>Login</strong> link is for <code>admin</code> CMS
+                administration. Change both passwords and enable two-factor authentication in account
+                settings. HTTP sign-in will not work with secure session cookies.
+              </p>
+            </li>
+          </ol>
+
+          <p>Once signed in, <a href="library.html">upload your first file or connect an Apple client</a>.</p>
+
+          <div class="article-end">
+            <a class="back-link" href="../docs.html"
+              >All guides<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+            ><a class="text-link" href="https://github.com/fellowgeek/altus/blob/main/docs/install.md"
+              >View source on GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+            >
+          </div>
+        </article>
+      </div>
+    </main>
+    <footer class="site-foot">
+      <div class="wrap footer-inner">
+        <small>© 2026 Erfan Reed</small>
+        <nav aria-label="Footer navigation">
+          <a href="../docs.html">Documentation</a>
+          <a href="../privacy.html">Privacy policy</a>
+          <a href="https://github.com/fellowgeek/altus/blob/main/LICENSE">MIT license</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Connect a hostname, trusted certificate, or HTTPS proxy." />
+    <title>Nginx and HTTPS · Altus docs</title>
+    <link rel="icon" href="../assets/altus.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/site.css?v=2" />
+    <script defer src="../assets/site.js?v=1"></script>
+  </head>
+  <body class="guide-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <a class="brand" href="../index.html" aria-label="Altus home"
+          ><img src="../assets/altus.svg" alt="" width="34" height="34" />Altus</a
+        >
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav" hidden>
+          <span class="icon" aria-hidden="true">&#xe5d2;</span><span>Menu</span>
+        </button>
+        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+          <a href="../index.html#platforms">Platforms</a>
+          <a href="../docs.html">Docs</a>
+          <a href="../privacy.html">Privacy</a>
+          <a class="repo-link" href="https://github.com/fellowgeek/altus"
+            >GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <header class="guide-heading">
+        <div class="wrap">
+          <a class="back-link" href="../docs.html"
+            >Documentation<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+          >
+          <h1>Nginx and HTTPS</h1>
+        </div>
+      </header>
+      <div class="wrap article-layout">
+        <nav class="article-nav" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#option-a-nginx-handles-https-directly">Option A: Nginx handles HTTPS directly</a>
+          <a href="#option-b-a-trusted-https-proxy-handles-tls"
+            >Option B: a trusted HTTPS proxy handles TLS</a
+          >
+          <a href="#enable-validate-and-reload">Enable, validate, and reload</a>
+        </nav>
+        <article class="prose" id="article">
+          <p>
+            Complete the <a href="install.html#ubuntu-server-installation">Ubuntu installation</a>, then run
+            these commands in the same SSH terminal from the Altus checkout. Setup does not install or enable
+            an Nginx site. If Nginx is missing:
+          </p>
+
+          <pre><code class="language-bash">sudo apt-get install -y nginx
+</code></pre>
+
+          <p>
+            Start with
+            <a href="https://github.com/fellowgeek/altus/blob/main/private/nginx.native.conf"
+              >private/nginx.native.conf</a
+            >. Copy it to a local working file and edit that copy:
+          </p>
+
+          <pre><code class="language-bash">site_config="$(mktemp)"
+cp private/nginx.native.conf "$site_config"
+nano "$site_config"
+</code></pre>
+
+          <p>
+            Keep the shell open so <code>$site_config</code> identifies the same working file when you enable
+            the site. Use your preferred text editor if <code>nano</code> is unavailable.
+          </p>
+
+          <p>
+            Replace <code>@ALTUS_ROOT@</code> with the <strong>absolute checkout directory</strong>, printed
+            by <code>pwd -P</code>; keep <code>/public</code> on the end of its <code>root</code> directive.
+            Replace <code>@HOSTNAME@</code> with your browser hostname, without <code>https://</code> or a
+            path. Replace <code>@LISTEN_ADDRESS@</code> as described in your chosen mode below. These are
+            placeholders, not values to paste unchanged. System paths below refer to the server, not your
+            local computer; project file links are relative to this guide.
+          </p>
+
+          <h2 id="option-a-nginx-handles-https-directly">Option A: Nginx handles HTTPS directly</h2>
+
+          <p>In the working copy, replace the <code>listen</code> line and add certificate directives:</p>
+
+          <pre><code class="language-nginx">listen @LISTEN_ADDRESS@:443 ssl;     # Server IP to bind, e.g. a private LAN IP
+server_name @HOSTNAME@;             # Hostname covered by your certificate
+root @ALTUS_ROOT@/public;           # Absolute checkout directory + /public
+ssl_certificate @CERTIFICATE_PATH@; # Absolute path to the full certificate chain
+ssl_certificate_key @KEY_PATH@;     # Absolute path to its private key
+</code></pre>
+
+          <p>
+            Replace all five placeholders with your own values. Use a trusted certificate for the hostname and
+            arrange renewal with your certificate provider. Replace <code>fastcgi_param HTTPS on;</code> in
+            the template with <code>fastcgi_param HTTPS $https;</code>. Open <code>https://</code> followed by
+            your hostname after enabling the site.
+          </p>
+
+          <h3 id="tailscale-only-direct-https">Tailscale-only direct HTTPS</h3>
+
+          <p>
+            Use the same template and certificate settings as Option A, but bind specifically to the IP
+            printed by <code>tailscale ip -4</code>, rather than a wildcard address:
+          </p>
+
+          <pre><code class="language-nginx">listen @TAILSCALE_IP@:443 ssl;       # Replace with this server's Tailscale IPv4
+server_name @TAILSCALE_HOSTNAME@;    # Replace with its certificate's tailnet hostname
+</code></pre>
+
+          <p>
+            Keep the <code>root</code>, certificate directives, and <code>HTTPS $https</code> setting from
+            Option A. The certificate must cover that tailnet hostname and be renewed. Connect from a
+            Tailscale-enrolled device and restrict access through your tailnet policy. This listener is
+            private; no public port forwarding is needed.
+          </p>
+
+          <h2 id="option-b-a-trusted-https-proxy-handles-tls">Option B: a trusted HTTPS proxy handles TLS</h2>
+
+          <p>Keep the template's <code>fastcgi_param HTTPS on;</code> and use:</p>
+
+          <pre><code class="language-nginx">listen 127.0.0.1:8080;              # Replace @LISTEN_ADDRESS@ with 127.0.0.1
+server_name @HOSTNAME@;             # Replace with the proxy's external HTTPS hostname
+root @ALTUS_ROOT@/public;           # Replace with the absolute checkout directory
+</code></pre>
+
+          <p>
+            This example assumes the proxy is on the same server. It sends requests to
+            <code>http://127.0.0.1:8080</code> and preserves the original Host header. Browsers connect only
+            to the proxy's HTTPS URL. <code>HTTPS on</code> tells PHP about trusted upstream TLS; it does not
+            encrypt HTTP. Do not expose this backend listener publicly. For a remote proxy, bind to a private
+            address and restrict access to that proxy.
+          </p>
+
+          <p>
+            For an already installed and enrolled Tailscale server, you can use Tailscale Serve as the local
+            HTTPS proxy after enabling the loopback Nginx site:
+          </p>
+
+          <pre><code class="language-bash">sudo tailscale serve --bg http://127.0.0.1:8080
+sudo tailscale serve status
+</code></pre>
+
+          <p>
+            Use the HTTPS URL shown by Serve and its hostname as <code>@HOSTNAME@</code>. Enable tailnet HTTPS
+            if prompted. Keep access limited to your tailnet; do not enable Funnel. See
+            <a href="https://tailscale.com/docs/install/linux">Tailscale's setup guide</a> if the server is
+            not enrolled yet.
+          </p>
+
+          <h2 id="enable-validate-and-reload">Enable, validate, and reload</h2>
+
+          <p>
+            Keep the template's <strong>entire routing and protection section</strong> for either mode. It
+            uses the <code>altus</code> PHP-FPM socket, executes only <code>index.php</code>, blocks direct
+            storage and source reads, and routes downloads/previews through authenticated streaming. Do not
+            add a storage alias or a generic PHP handler.
+          </p>
+
+          <p>
+            Review the working copy for remaining <code>@...@</code> placeholders. Inspect your enabled sites
+            with <code>sudo nginx -T</code> first: choose an unused address/port or a distinct hostname that
+            fits the existing listeners. Do not remove other sites or add <code>default_server</code>. On a
+            shared server, a reload applies to every site.
+          </p>
+
+          <p>If <code>altus</code> is a <strong>new, unused site name</strong>, install and enable it:</p>
+
+          <pre><code class="language-bash">sudo install -m 0644 "$site_config" /etc/nginx/sites-available/altus
+sudo ln -s /etc/nginx/sites-available/altus /etc/nginx/sites-enabled/altus
+sudo nginx -t
+</code></pre>
+
+          <p>
+            If either destination exists, back it up and review/merge it first; keep the existing symlink. Do
+            not overwrite a live configuration blindly. If validation fails, correct the reported file and run
+            <code>sudo nginx -t</code> again. Reload only after it succeeds:
+          </p>
+
+          <pre><code class="language-bash">sudo systemctl reload nginx
+</code></pre>
+
+          <p>
+            Open your HTTPS URL and check login, upload, download, and previews. Requests to
+            <code>/storage/test.txt</code>, <code>/settings.php</code>, and <code>/composer.json</code> must
+            return 404. If another site appears, check listener/hostname conflicts before changing any shared
+            settings. The example assumes Ubuntu's <code>www-data</code> Nginx worker account; see
+            <a href="operations.html">operations</a> for permissions and troubleshooting.
+          </p>
+
+          <div class="article-end">
+            <a class="back-link" href="../docs.html"
+              >All guides<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+            ><a class="text-link" href="https://github.com/fellowgeek/altus/blob/main/docs/nginx.md"
+              >View source on GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+            >
+          </div>
+        </article>
+      </div>
+    </main>
+    <footer class="site-foot">
+      <div class="wrap footer-inner">
+        <small>© 2026 Erfan Reed</small>
+        <nav aria-label="Footer navigation">
+          <a href="../docs.html">Documentation</a>
+          <a href="../privacy.html">Privacy policy</a>
+          <a href="https://github.com/fellowgeek/altus/blob/main/LICENSE">MIT license</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

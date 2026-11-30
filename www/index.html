@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="description"
+      content="Self-host one shared file library for the web, macOS, iPhone, and iPad. Install the server, connect your devices, and keep control of your data."
+    />
+    <title>Altus · Your own personal cloud</title>
+    <link rel="icon" href="assets/altus.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="assets/site.css?v=2" />
+    <script defer src="assets/site.js?v=1"></script>
+  </head>
+  <body class="home-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <a class="brand" href="index.html" aria-label="Altus home"
+          ><img src="assets/altus.svg" alt="" width="34" height="34" />Altus</a
+        >
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav" hidden>
+          <span class="icon" aria-hidden="true">&#xe5d2;</span><span>Menu</span>
+        </button>
+        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+          <a href="index.html#platforms">Platforms</a>
+          <a href="docs.html">Docs</a>
+          <a href="privacy.html">Privacy</a>
+          <a class="repo-link" href="https://github.com/fellowgeek/altus"
+            >GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="sky" aria-hidden="true">
+          <div class="sky-photo"></div>
+          <div class="cloud-near"></div>
+        </div>
+        <div class="hero-content wrap">
+          <h1 id="hero-title">Your files.<br /><em>Your own cloud.</em></h1>
+          <p>
+            Host a personal file library on your own server. Browse it on the web, sync it to your Mac, and
+            take it with you on iPhone and iPad.
+          </p>
+          <div class="hero-actions">
+            <a class="button primary" href="guides/install.html"
+              >Set up your server<span class="icon" aria-hidden="true">&#xe5c8;</span></a
+            >
+            <a class="button secondary" href="#platforms"
+              >Explore platforms<span class="icon" aria-hidden="true">&#xe5db;</span></a
+            >
+          </div>
+        </div>
+      </section>
+      <div class="facts">
+        <div class="wrap facts-inner">
+          <div>
+            <span class="icon" aria-hidden="true">&#xe875;</span
+            ><span><strong>Self-hosted</strong><small>Your hardware, your storage</small></span>
+          </div>
+          <div>
+            <span class="icon" aria-hidden="true">&#xe2c9;</span
+            ><span
+              ><strong>One shared library</strong><small>The same files for every cloud account</small></span
+            >
+          </div>
+          <div>
+            <span class="icon" aria-hidden="true">&#xf013;</span
+            ><span><strong>No telemetry</strong><small>No usage data sent to Altus</small></span>
+          </div>
+        </div>
+      </div>
+      <section class="library-section wrap" aria-labelledby="library-title">
+        <div class="section-copy">
+          <h2 id="library-title">From disk <br />to device.</h2>
+          <p>
+            Open a folder in Altus and you’ll see the same names and hierarchy that live on your server. Copy
+            in an existing collection and use Quick Sync to index it in place.
+          </p>
+          <p>
+            Add another cloud account and you both see the same library. Edits, moves, and deletions carry
+            across your connected clients.
+          </p>
+          <a class="text-link" href="guides/library.html"
+            >Explore the library guide<span class="icon" aria-hidden="true">&#xe5c8;</span></a
+          >
+        </div>
+        <figure class="library-demo">
+          <figcaption>
+            <span>Example library</span>
+            <div class="view-switch" role="group" aria-label="Example library view" hidden>
+              <button type="button" data-view="browser" aria-pressed="true">In Altus</button>
+              <button type="button" data-view="disk" aria-pressed="false">On disk</button>
+            </div>
+          </figcaption>
+          <div id="browser-view" class="sample-content">
+            <div class="sample-title">
+              <span class="icon" aria-hidden="true">&#xf15c;</span><strong>Shared library</strong>
+            </div>
+            <details class="sample-folder" open>
+              <summary>
+                <span class="icon" aria-hidden="true">&#xe5cc;</span
+                ><span class="icon" aria-hidden="true">&#xe2c7;</span><span>Field notes</span>
+              </summary>
+              <ul>
+                <li><span class="icon" aria-hidden="true">&#xe693;</span>Cloud study.webp</li>
+                <li><span class="icon" aria-hidden="true">&#xe873;</span>Observations.md</li>
+              </ul>
+            </details>
+            <details class="sample-folder">
+              <summary>
+                <span class="icon" aria-hidden="true">&#xe5cc;</span
+                ><span class="icon" aria-hidden="true">&#xe2c7;</span><span>Documents</span>
+              </summary>
+              <ul>
+                <li><span class="icon" aria-hidden="true">&#xe873;</span>Reading list.pdf</li>
+              </ul>
+            </details>
+          </div>
+          <div id="disk-view" class="sample-content disk-view" hidden>
+            <div class="sample-title">
+              <span class="icon" aria-hidden="true">&#xf80e;</span><strong>Server storage</strong>
+            </div>
+            <pre>
+storage/
+├── Field notes/
+│   ├── Cloud study.webp
+│   └── Observations.md
+└── Documents/
+    └── Reading list.pdf</pre
+            >
+          </div>
+        </figure>
+      </section>
+      <section id="platforms" class="platform-section" aria-labelledby="platform-title">
+        <div class="wrap platform-layout">
+          <div class="section-copy">
+            <h2 id="platform-title">Connect your devices.</h2>
+            <p>Already have a server? Use its HTTPS address and your cloud account to connect.</p>
+            <p>
+              The Apple clients are available from source. Their download links are placeholders until signed
+              releases are ready.
+            </p>
+          </div>
+          <div class="platform-list">
+            <h3>Supported platforms</h3>
+            <ul>
+              <li class="platform-row">
+                <span class="device-symbol"><span class="icon" aria-hidden="true">&#xea07;</span></span>
+                <div class="device-info">
+                  <h4>Web browser</h4>
+                  <p>Browse, upload, search, and preview files on your server.</p>
+                </div>
+                <div class="device-actions">
+                  <a class="text-link" href="guides/library.html"
+                    >Open the web guide<span class="icon" aria-hidden="true">&#xe5c8;</span></a
+                  >
+                </div>
+              </li>
+              <li class="platform-row">
+                <span class="device-symbol"><span class="icon" aria-hidden="true">&#xe320;</span></span>
+                <div class="device-info">
+                  <h4>macOS</h4>
+                  <p>Keep a Finder folder in sync, in two-way or receive-only mode.</p>
+                </div>
+                <div class="device-actions">
+                  <a class="text-link" href="guides/mac.html"
+                    >Build from source<span class="icon" aria-hidden="true">&#xe5c8;</span></a
+                  ><a class="pending-link" href="https://examle.com" rel="external noreferrer"
+                    >Mac download (pending)<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+                  >
+                </div>
+              </li>
+              <li class="platform-row">
+                <span class="device-symbol"><span class="icon" aria-hidden="true">&#xe331;</span></span>
+                <div class="device-info">
+                  <h4>iOS &amp; iPadOS</h4>
+                  <p>Scan documents, share files, and keep Favorites offline.</p>
+                </div>
+                <div class="device-actions">
+                  <a class="text-link" href="guides/mobile.html"
+                    >Build from source<span class="icon" aria-hidden="true">&#xe5c8;</span></a
+                  ><a class="pending-link" href="https://examle.com" rel="external noreferrer"
+                    >App Store (pending)<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+                  >
+                </div>
+              </li>
+            </ul>
+            <h3 class="planned-title">Planned clients</h3>
+            <ul class="planned">
+              <li><span class="icon" aria-hidden="true">&#xeb8e;</span>Linux</li>
+              <li><span class="icon" aria-hidden="true">&#xe30c;</span>Windows</li>
+              <li><span class="icon" aria-hidden="true">&#xe859;</span>Android</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="site-foot">
+      <div class="wrap footer-inner">
+        <small>© 2026 Erfan Reed</small>
+        <nav aria-label="Footer navigation">
+          <a href="docs.html">Documentation</a>
+          <a href="privacy.html">Privacy policy</a>
+          <a href="https://github.com/fellowgeek/altus/blob/main/LICENSE">MIT license</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
