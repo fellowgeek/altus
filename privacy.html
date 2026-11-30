@@ -44,13 +44,13 @@
         <nav class="article-nav" aria-label="On this page">
           <strong>On this page</strong> <a href="#collection">Data collection</a
           ><a href="#storage">Your server and devices</a><a href="#access">Shared access</a
-          ><a href="#website">This website</a>
+          ><a href="#android">Android</a><a href="#website">This website</a>
         </nav>
         <article class="prose">
           <h2 id="collection">Data collection</h2>
           <p>
-            The Altus project collects no data from your Altus server, apps, or clients. Altus includes no
-            telemetry, usage analytics, or automatic crash reporting to the project. We do not receive your
+            The Altus project collects no data from your Altus server, apps, or clients. The project receives no
+            telemetry, usage analytics, or automatic crash reports. The Android scanner uses Google’s SDK, described below. We do not receive your
             files, filenames, account details, or activity.
           </p>
           <h2 id="storage">Your server and devices</h2>
@@ -68,6 +68,14 @@
             selected Favorites offline. Those copies live on the devices you connect. If someone else hosts
             your server, ask the operator how they handle logs, backups, and access.
           </p>
+          <section id="android" aria-labelledby="android-privacy-title">
+            <h2 id="android-privacy-title">Android privacy</h2>
+            <p>Altus sends your sign-in and library requests to the server you choose. It encrypts your saved account token with an Android Keystore key. Favorites and pending uploads are stored in private app storage. Logging out clears the saved token and account copies on this device.</p>
+            <p>When you choose Scan Document, Google’s ML Kit scanner processes the images and creates the PDF on your device. Google says it does not receive those images or the resulting PDF. Confirming a scan uploads it to the open folder on your Altus server.</p>
+            <p>Google Play services can contact Google to download or update scanner components. The scanner SDK sends Google usage and diagnostic metadata. This can include app and device identifiers, device model and OS version, feature usage, processing time, input and output sizes, and error codes. Google receives these metrics. The Altus project does not.</p>
+            <p>Camera capture and file uploads also work independently of the scanner. Opening or sharing a file with another app grants that app read access to the selected copy.</p>
+            <p><a href="https://developers.google.com/ml-kit/terms">Google’s ML Kit terms and privacy</a> · <a href="https://developers.google.com/ml-kit/android-data-disclosure">Google’s Android SDK data disclosures</a></p>
+          </section>
           <h2 id="access">Shared access</h2>
           <p>
             Everyone you grant cloud access to on a server can see the same library. Each person signs in with
