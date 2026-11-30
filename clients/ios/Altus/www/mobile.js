@@ -90,7 +90,7 @@
     window.ALTUS_INITIAL_USER = profile;
     if (offline) window.AltusMobile.syncStatus('Offline · Favorites on this device');
     const script = document.createElement('script');
-    script.src = 'assets/js/altus.js?v=9';
+    script.src = 'assets/js/altus.js?v=10';
     script.onload = () => {
       window.AltusMobile.matchIcon(document.documentElement.dataset.accent || 'blue');
       call('transferInfo').then(info => updateResume(info.pending)).catch(() => {});
@@ -303,6 +303,9 @@
     async offlineStatus(id) {
       const states = await call('availability', { ids: [Number(id)] });
       return states[id] || 'Online only';
+    },
+    takePhoto() {
+      call('takePhoto', { folder: window.Altus.state.currentFolderId }).catch(error => window.Altus.showToast(error.message, 'error'));
     },
     scanDocument() {
       call('scanDocument', { folder: window.Altus.state.currentFolderId }).catch(error => window.Altus.showToast(error.message, 'error'));

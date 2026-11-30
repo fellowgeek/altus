@@ -6,7 +6,9 @@ import AVFoundation
 import UniformTypeIdentifiers
 @preconcurrency import WebKit
 
-final class AltusController: MainViewController, QLPreviewControllerDataSource, QLPreviewControllerDelegate, UIDocumentPickerDelegate, UIDropInteractionDelegate, VNDocumentCameraViewControllerDelegate {
+final class AltusController: MainViewController, QLPreviewControllerDataSource, QLPreviewControllerDelegate,
+    UIDocumentPickerDelegate, UIDropInteractionDelegate, VNDocumentCameraViewControllerDelegate,
+    UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     private let network = NWPathMonitor()
     private var lastPath: NWPath.Status?
     private let playback = Playback()
@@ -160,32 +162,52 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
         }
     }
 
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+        importDestination = nil
+        picker.dismiss(animated: true)
+    }
+
+    func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        let image = info[.originalImage] as? UIImage
+        finishCapture(picker) { target in
+            guard let photo = image else { throw MobileError.message("The camera did not return a photo.") }
+            _ = try CameraCapture.stagePhoto(photo, destination: target)
+        }
+    }
+
     func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
+        importDestination = nil
         controller.dismiss(animated: true)
     }
 
     func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
-        controller.dismiss(animated: true) { self.showScanError(error) }
+        importDestination = nil
+        controller.dismiss(animated: true) { self.showCaptureError(error) }
     }
 
-    private func showScanError(_ error: Error) {
+    private func showCaptureError(_ error: Error) {
         webView.callAsyncJavaScript("window.Altus.showToast(message, 'error')", arguments: ["message": error.localizedDescription], in: nil, in: .page) { _ in }
     }
 
     func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
-        guard let target = importDestination else { controller.dismiss(animated: true); return }
+        finishCapture(controller) { target in
+            _ = try CameraCapture.stageScan(pageCount: scan.pageCount, destination: target) { scan.imageOfPage(at: $0) }
+        }
+    }
+
+    private func finishCapture(_ controller: UIViewController, stage: @escaping @Sendable (SharedInbox.Destination) throws -> Void) {
+        guard presentedViewController === controller, let target = importDestination else { return }
+        importDestination = nil
         controller.dismiss(animated: true) {
             Task {
                 do {
-                    try await Task.detached(priority: .utility) {
-                        _ = try ScannedDocument.stage(pageCount: scan.pageCount, destination: target) { scan.imageOfPage(at: $0) }
-                    }.value
+                    try await Task.detached(priority: .utility) { try stage(target) }.value
                     guard self.client.library?.name == target.library else {
                         SharedInbox.discardUploads(for: target.library)
                         return
                     }
                     _ = try? await self.webView.evaluateJavaScript("void window.AltusMobile.openInbox()")
-                } catch { self.showScanError(error) }
+                } catch { self.showCaptureError(error) }
             }
         }
     }
@@ -289,19 +311,37 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                         throw error
                     }
                     result = [:]
-                case "scanDocument":
-                    guard VNDocumentCameraViewController.isSupported else {
+                case "takePhoto", "scanDocument":
+                    let takingPhoto = parameters["action"] == "takePhoto"
+                    if takingPhoto {
+                        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+                            throw MobileError.message("A camera is required to take a photo.")
+                        }
+                    } else if !VNDocumentCameraViewController.isSupported {
                         throw MobileError.message("Document scanning requires a supported iPhone or iPad camera.")
                     }
-                    guard await AVCaptureDevice.requestAccess(for: .video) else {
-                        throw MobileError.message("Allow camera access for Altus in Settings to scan documents.")
+                    guard let library = client.library, let folder = fields["folder"] as? Int, folder >= 0 else {
+                        throw MobileError.message("Open an Altus folder before using the camera.")
                     }
+                    guard await AVCaptureDevice.requestAccess(for: .video) else {
+                        throw MobileError.message("Allow camera access for Altus in Settings.")
+                    }
+                    guard client.library === library else { throw CancellationError() }
                     guard presentedViewController == nil else { throw MobileError.message("Close the open view first.") }
-                    guard let library = client.library else { throw MobileError.message("Sign in to upload files.") }
-                    importDestination = .init(library: library.name, folder: OfflineLibrary.integer(fields["folder"]))
-                    let scanner = VNDocumentCameraViewController()
-                    scanner.delegate = self
-                    present(scanner, animated: true)
+                    importDestination = .init(library: library.name, folder: folder)
+                    if takingPhoto {
+                        let camera = UIImagePickerController()
+                        camera.sourceType = .camera
+                        camera.mediaTypes = [UTType.image.identifier]
+                        camera.cameraCaptureMode = .photo
+                        camera.modalPresentationStyle = .fullScreen
+                        camera.delegate = self
+                        present(camera, animated: true)
+                    } else {
+                        let scanner = VNDocumentCameraViewController()
+                        scanner.delegate = self
+                        present(scanner, animated: true)
+                    }
                     result = [:]
                 case "pickFiles":
                     guard let library = client.library, presentedViewController == nil else { throw MobileError.message("File picker unavailable.") }
@@ -431,26 +471,42 @@ private final class MediaPreviewNavigation: UINavigationController {
     }
 }
 
-enum ScannedDocument {
-    @discardableResult static func stage(pageCount: Int, destination: SharedInbox.Destination? = nil, image: (Int) -> UIImage) throws -> String {
+enum CameraCapture {
+    static func stagePhoto(_ photo: UIImage, destination: SharedInbox.Destination) throws -> String {
+        try stageFile(named: "Photo", extension: "jpg", destination: destination) { url in
+            guard let bytes = photo.jpegData(compressionQuality: 0.92) else {
+                throw MobileError.message("Could not prepare the photo for upload.")
+            }
+            try bytes.write(to: url, options: .completeFileProtection)
+        }
+    }
+
+    static func stageScan(pageCount: Int, destination: SharedInbox.Destination? = nil, image: (Int) -> UIImage) throws -> String {
         guard pageCount > 0 else { throw MobileError.message("No pages were scanned.") }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
-        defer { try? FileManager.default.removeItem(at: url) }
-        let pdf = UIGraphicsPDFRenderer(bounds: .zero)
-        try pdf.writePDF(to: url) { context in
-            for index in 0..<pageCount {
-                autoreleasepool {
-                    let page = image(index)
-                    let scale = 792 / max(page.size.width, page.size.height)
-                    let bounds = CGRect(x: 0, y: 0, width: page.size.width * scale, height: page.size.height * scale)
-                    context.beginPage(withBounds: bounds, pageInfo: [:])
-                    page.draw(in: bounds)
+        return try stageFile(named: "Scan", extension: "pdf", destination: destination) { url in
+            let pdf = UIGraphicsPDFRenderer(bounds: .zero)
+            try pdf.writePDF(to: url) { context in
+                for index in 0..<pageCount {
+                    autoreleasepool {
+                        let page = image(index)
+                        let scale = 792 / max(page.size.width, page.size.height)
+                        let bounds = CGRect(x: 0, y: 0, width: page.size.width * scale, height: page.size.height * scale)
+                        context.beginPage(withBounds: bounds, pageInfo: [:])
+                        page.draw(in: bounds)
+                    }
                 }
             }
         }
+    }
+
+    private static func stageFile(named prefix: String, extension suffix: String, destination: SharedInbox.Destination?,
+                                  write: (URL) throws -> Void) throws -> String {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(suffix)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try write(url)
         let date = DateFormatter()
         date.locale = Locale(identifier: "en_US_POSIX")
         date.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return try SharedInbox.stage(url, suggestedName: "Scan " + date.string(from: Date()) + ".pdf", destination: destination)
+        return try SharedInbox.stage(url, suggestedName: prefix + " " + date.string(from: Date()) + "." + suffix, destination: destination)
     }
 }

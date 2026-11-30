@@ -127,9 +127,31 @@ final class OfflineLibraryTests: XCTestCase {
         XCTAssertNil(logs[1]["filePath"])
     }
 
+    func testCapturedPhotoStagesAJPEGForTheOpenFolder() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let sensorImage = UIGraphicsImageRenderer(size: CGSize(width: 120, height: 80), format: format).image { context in
+            UIColor.systemBlue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 120, height: 80))
+        }
+        let photo = UIImage(cgImage: try XCTUnwrap(sensorImage.cgImage), scale: 1, orientation: .right)
+        let target = SharedInbox.Destination(library: UUID().uuidString, folder: 19)
+        defer { SharedInbox.discardUploads(for: target.library) }
+        let id = try CameraCapture.stagePhoto(photo, destination: target)
+        let file = try SharedInbox.file(id)
+        XCTAssertTrue(file.lastPathComponent.hasPrefix("Photo "))
+        XCTAssertEqual(file.pathExtension, "jpg")
+        let data = try Data(contentsOf: file)
+        XCTAssertTrue(data.starts(with: [0xff, 0xd8]))
+        XCTAssertEqual(try XCTUnwrap(UIImage(data: data)).size, photo.size)
+        let row = try XCTUnwrap(SharedInbox.list(library: target.library).first { $0["id"] as? String == id })
+        XCTAssertEqual(row["folder"] as? Int, 19)
+        XCTAssertEqual(row["attempted"] as? Bool, false)
+    }
+
     func testScannedPagesAreStagedAsOnePDF() throws {
         let sizes = [CGSize(width: 100, height: 200), CGSize(width: 180, height: 100)]
-        let id = try ScannedDocument.stage(pageCount: sizes.count) { index in
+        let id = try CameraCapture.stageScan(pageCount: sizes.count) { index in
             UIGraphicsImageRenderer(size: sizes[index]).image { context in
                 UIColor.white.setFill()
                 context.fill(CGRect(origin: .zero, size: sizes[index]))

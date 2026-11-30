@@ -20,7 +20,8 @@ The app saves your account’s API token in this device’s Keychain after sign-
 
 ## Use it day to day
 
-- **Upload or scan.** Open the destination folder, tap **+**, and pick a file or choose **Scan Document** to save the scanned pages as one PDF. Uploads from within Altus go to the open folder.
+- **Take a photo.** Open the destination folder, tap **+ → Take a Photo**, then tap **Use Photo** after taking the picture. Altus uploads the JPEG to that folder.
+- **Upload or scan.** From **+**, pick a file or choose **Scan Document** to save the scanned pages as one PDF in the open folder.
 - **Import from another app.** Choose **Altus** in the system Share Sheet. In Altus, open the destination folder and tap **+ → Upload shared files here**.
 - **Read or listen offline.** Star a file or folder while connected and wait for **Available offline**. Open **Favorites** to preview downloaded files or play a track. Starring a folder includes its contents. Signing out clears the local downloads and saved session.
 - **Unlock with Face ID.** After signing in on a device with Face ID enrolled, choose **Use Face ID**. On a later cold launch, tap **Unlock with Face ID**. If Face ID is unavailable, **Use password** lets you clear the saved session and offline downloads and sign in again.

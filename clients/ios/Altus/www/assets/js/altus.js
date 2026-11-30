@@ -827,6 +827,10 @@
         }
       });
       window.addEventListener('resize', () => this.closeAllDropdowns());
+      document.getElementById('actionTakePhoto').addEventListener('click', () => {
+        this.closeAllDropdowns();
+        window.AltusMobile.takePhoto();
+      });
       document.getElementById('actionScanDocument').addEventListener('click', () => {
         this.closeAllDropdowns();
         window.AltusMobile.scanDocument();

@@ -25,7 +25,7 @@
 	<key>NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Scan document pages to upload a PDF to Altus.</string>
+	<string>Take photos and scan documents to upload to your Altus folder.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to unlock your saved Altus session.</string>
 	<key>NSLocalNetworkUsageDescription</key>
