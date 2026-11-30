@@ -380,7 +380,7 @@ fn install_autostart(destination: &Path) -> Result<()> {
     use std::io::Write;
     write!(
         temp,
-        "[Desktop Entry]\nType=Application\nName=Altus Sync\nIcon=preferences-system\nExec={exec} --background\nTerminal=false\n"
+        "[Desktop Entry]\nType=Application\nName=Altus Sync\nIcon=org.altus.Sync\nExec={exec} --background\nTerminal=false\n"
     )?;
     temp.persist(destination)?;
     Ok(())

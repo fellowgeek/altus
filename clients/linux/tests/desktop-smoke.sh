@@ -39,6 +39,7 @@ for _ in {1..50}; do
     [[ -f "$autostart" ]] && break
     sleep 0.1
 done
+grep -Fxq 'Icon=org.altus.Sync' "$autostart"
 grep -q -- '--background' "$autostart"
 xdotool key alt+l
 for _ in {1..50}; do

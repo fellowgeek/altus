@@ -345,6 +345,7 @@ fn window(
 ) {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
+        .icon_name("org.altus.Sync")
         .title("Altus Sync Settings")
         .default_width(480)
         .default_height(620)

@@ -12,6 +12,13 @@ arch=$(dpkg --print-architecture)
 package="$work/package"
 install -Dm755 target/release/altus-sync "$package/usr/bin/altus-sync"
 install -Dm644 packaging/org.altus.Sync.desktop "$package/usr/share/applications/org.altus.Sync.desktop"
+# Install the original Mac artwork at its native resolutions. GNOME and KDE
+# resolve the desktop entry's application ID through the hicolor fallback.
+artwork=../macos/Altus/Assets.xcassets/AppIcon.appiconset
+for size in 16 32 64 128 256 512; do
+    install -Dm644 "$artwork/icon-$size.png" \
+        "$package/usr/share/icons/hicolor/${size}x${size}/apps/org.altus.Sync.png"
+done
 install -Dm644 ../../LICENSE "$package/usr/share/doc/altus-sync/copyright"
 mkdir -p "$work/debian" "$package/DEBIAN" dist
 touch "$work/debian/control"

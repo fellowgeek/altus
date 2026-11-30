@@ -19,7 +19,8 @@ impl Indicator {
     fn item(&self, label: &str, icon: &str, enabled: bool, action: Action) -> MenuItem<Self> {
         StandardItem {
             label: label.into(),
-            icon_name: icon.into(),
+            // Let the menu host tint each action with the same foreground color.
+            icon_name: format!("{icon}-symbolic"),
             enabled,
             activate: Box::new(move |tray: &mut Self| {
                 let _ = tray.actions.send(action);
@@ -37,7 +38,8 @@ impl Tray for Indicator {
         "Altus Sync".into()
     }
     fn icon_name(&self) -> String {
-        "preferences-system".into()
+        // The shell paints this gear with the panel foreground, independently of the menu.
+        "preferences-system-symbolic".into()
     }
     fn activate(&mut self, _: i32, _: i32) {
         let _ = self.actions.send(Action::Settings);
@@ -47,6 +49,11 @@ impl Tray for Indicator {
     }
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let paired = self.view.pair.is_some();
+        let (pause_label, pause_icon) = if self.view.settings.paused {
+            ("Resume", "media-playback-start")
+        } else {
+            ("Pause", "media-playback-pause")
+        };
         vec![
             StandardItem {
                 label: self.view.message.clone(),
@@ -62,16 +69,7 @@ impl Tray for Indicator {
                 paired && !self.view.settings.paused,
                 Action::Sync,
             ),
-            self.item(
-                if self.view.settings.paused {
-                    "Resume"
-                } else {
-                    "Pause"
-                },
-                "media-playback-pause",
-                paired,
-                Action::Pause,
-            ),
+            self.item(pause_label, pause_icon, paired, Action::Pause),
             MenuItem::Separator,
             self.item("Settings", "preferences-system", true, Action::Settings),
             self.item("Quit", "application-exit", true, Action::Quit),

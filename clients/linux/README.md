@@ -4,15 +4,15 @@ Altus Sync keeps a complete local copy of the server’s shared library. Open **
 
 ## Install
 
-Packages built on Ubuntu 24.04 LTS are available for [Intel and AMD 64-bit computers](dist/altus-sync_0.1.1_amd64.deb) and [64-bit ARM computers](dist/altus-sync_0.1.1_arm64.deb). Check your architecture with `dpkg --print-architecture`. Run the installation command from the directory containing the downloaded package.
+Packages built on Ubuntu 24.04 LTS are available for [Intel and AMD 64-bit computers](dist/altus-sync_0.1.2_amd64.deb) and [64-bit ARM computers](dist/altus-sync_0.1.2_arm64.deb). Check your architecture with `dpkg --print-architecture`. Run the installation command from the directory containing the downloaded package.
 
 ```sh
-sudo apt install "./altus-sync_0.1.1_$(dpkg --print-architecture).deb"
+sudo apt install "./altus-sync_0.1.2_$(dpkg --print-architecture).deb"
 ```
 
 If you are updating a running copy, choose **Quit Altus** in Settings and reopen **Altus Sync** from the launcher to use the new version. Your folder pairing carries over.
 
-The package installs the application launcher and `altus-sync`. A compatible desktop needs GTK 4.10 or later, libadwaita 1, a session D-Bus, OpenSSL 3, SQLite, trusted CA certificates and a freedesktop Secret Service provider such as GNOME Keyring. The client uses Linux procfs, inotify and same-filesystem atomic renames. Use a native, case-sensitive local filesystem. Earlier Ubuntu releases, network filesystems and Flatpak/Snap confinement have not been qualified.
+The blue cloud icon identifies **Altus Sync** in the application launcher. The package also installs `altus-sync`. A compatible desktop needs GTK 4.10 or later, libadwaita 1, a session D-Bus, OpenSSL 3, SQLite, trusted CA certificates and a freedesktop Secret Service provider such as GNOME Keyring. The client uses Linux procfs, inotify and same-filesystem atomic renames. Use a native, case-sensitive local filesystem. Earlier Ubuntu releases, network filesystems and Flatpak/Snap confinement have not been qualified.
 
 ## Connect a folder
 
@@ -35,7 +35,7 @@ If the keyring is locked, unlock it in your desktop session and choose **Sync No
 
 A mode change stops queued writes. A request already sent to the server can finish before the new mode takes effect. The worker reconciles again under the selected mode. Closing the Settings window keeps the client running. **Quit Altus** exits.
 
-The static gear uses the desktop’s StatusNotifierItem tray host. Its menu includes status and transfer progress, **Open Sync Folder**, **Sync Now**, **Pause/Resume**, **Settings** and **Quit**. GNOME needs a StatusNotifier/AppIndicator extension for the tray. KDE Plasma usually supplies a host. The launcher and Settings window also work without one.
+The gear in the desktop panel uses the StatusNotifierItem tray host. Each menu icon follows the menu’s foreground color. Its menu includes status and transfer progress, **Open Sync Folder**, **Sync Now**, **Pause/Resume**, **Settings** and **Quit**. GNOME needs a StatusNotifier/AppIndicator extension for the tray. KDE Plasma usually supplies a host. The launcher and Settings window also work without one.
 
 ## Recovery and drive changes
 
