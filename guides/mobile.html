@@ -105,6 +105,13 @@
             >
           </p>
 
+          <p>
+            After sign-in, Altus saves your account’s API token in this device’s Keychain and uses it to
+            renew expired sessions. Signing out removes the token from this device. If the server rejects
+            the token, sign in again. If you upgraded from a version that saved only a session cookie,
+            automatic renewal starts the next time you sign in.
+          </p>
+
           <h2 id="use-it-day-to-day">Use it day to day</h2>
 
           <ul>
@@ -127,7 +134,7 @@
             <li>
               <strong>Unlock with Face ID.</strong> After signing in on a device with Face ID enrolled, choose
               <strong>Use Face ID</strong>. On a later cold launch, tap <strong>Unlock with Face ID</strong>.
-              An expired server session requires a fresh sign-in. If Face ID is unavailable,
+              If Face ID is unavailable,
               <strong>Use password</strong> lets you clear the saved session and offline downloads and sign in
               again.
             </li>
