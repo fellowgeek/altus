@@ -114,4 +114,4 @@ configure Nginx and HTTPS separately.
    administration. Change both passwords and enable two-factor authentication
    in account settings. HTTP sign-in will not work with secure session cookies.
 
-Once signed in, [upload your first file or connect an Apple client](../README.md#use-your-library).
+Once signed in, [upload your first file](../README.md#use-your-library) or [connect a desktop or mobile device](../README.md#connect-your-devices).

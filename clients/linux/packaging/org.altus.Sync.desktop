@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Altus Sync
+Comment=Synchronize a folder with your Altus library
+Exec=altus-sync
+Icon=preferences-system
+Categories=Network;FileTransfer;
+Terminal=false
+StartupNotify=true

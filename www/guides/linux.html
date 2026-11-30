@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Install Altus Sync on Ubuntu, connect a local folder, and recover files after a drive change." />
+    <title>Altus Sync for Linux · Altus docs</title>
+    <link rel="icon" href="../assets/altus.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/site.css?v=2" />
+    <script defer src="../assets/site.js?v=1"></script>
+  </head>
+  <body class="guide-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <a class="brand" href="../index.html" aria-label="Altus home"
+          ><img src="../assets/altus.svg" alt="" width="34" height="34" />Altus</a
+        >
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav" hidden>
+          <span class="icon" aria-hidden="true">&#xe5d2;</span><span>Menu</span>
+        </button>
+        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+          <a href="../index.html#platforms">Platforms</a>
+          <a href="../docs.html">Docs</a>
+          <a href="../privacy.html">Privacy</a>
+          <a class="repo-link" href="https://github.com/fellowgeek/altus"
+            >GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <header class="guide-heading">
+        <div class="wrap">
+          <a class="back-link" href="../docs.html"
+            >Documentation<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+          >
+          <h1>Altus Sync for Linux</h1>
+        </div>
+      </header>
+      <div class="wrap article-layout">
+        <nav class="article-nav" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#install">Install on Ubuntu</a>
+          <a href="#connect">Connect a folder</a>
+          <a href="#sync">Choose how files sync</a>
+          <a href="#recover">Recover files or reconnect a drive</a>
+        </nav>
+        <article class="prose" id="article">
+          <p>
+            Altus Sync keeps a complete copy of your server’s shared library in a Linux folder.
+            Choose a local drive with enough space for the whole library, including future downloads.
+          </p>
+
+          <h2 id="install">Install on Ubuntu</h2>
+          <p>
+            Version 0.1.0 is available as a Debian package built on Ubuntu 24.04 LTS. Run
+            <code>dpkg --print-architecture</code> to see which download matches your system.
+          </p>
+          <ul>
+            <li><a href="../downloads/altus-sync_0.1.0_amd64.deb" download>Download for Intel or AMD (amd64)</a></li>
+            <li><a href="../downloads/altus-sync_0.1.0_arm64.deb" download>Download for 64-bit ARM (arm64)</a></li>
+          </ul>
+          <p>Run this command from the directory containing your download.</p>
+          <pre><code class="language-sh">sudo apt install "./altus-sync_0.1.0_$(dpkg --print-architecture).deb"</code></pre>
+          <p>
+            Use a desktop with GTK 4.10 or later, a session bus, and a Secret Service provider such as
+            GNOME Keyring. The app has been tested on Ubuntu 24.04 and 26.04, including GNOME on Wayland.
+          </p>
+
+          <h2 id="connect">Connect a folder</h2>
+          <ol>
+            <li>
+              Open <strong>Altus Sync</strong> from your application launcher. Enter the HTTPS address of
+              your Altus server, your username, and your password. If your server uses a private certificate
+              authority, install its certificate in your system trust store first.
+            </li>
+            <li>
+              Choose an empty folder on a local, case-sensitive filesystem. Select your sync mode, then
+              choose <strong>Sign In</strong>. Enter your authenticator code if prompted.
+            </li>
+            <li>
+              Allow the desktop keyring to store your account token so Altus can reconnect. If the
+              keyring is locked, unlock it and choose <strong>Sync Now</strong>. If the token was
+              rotated, choose <strong>Sign In Again</strong> with the same account.
+            </li>
+            <li>
+              Leave Altus running for the first download. Settings shows progress and lets you choose
+              one to eight concurrent downloads. The default is two. Completed files survive a restart.
+            </li>
+          </ol>
+
+          <h2 id="sync">Choose how files sync</h2>
+          <p>
+            <strong>Two-way</strong> sends local additions, edits, moves, and deletions to everyone
+            using the library. If a file changes on both sides, the cloud version keeps its name and
+            Altus syncs a separate copy of your local edit.
+          </p>
+          <p>
+            <strong>Receive only</strong> follows the server. If you delete a file locally, Altus
+            restores it. If you change a local file, Altus moves your version to <strong>Recovered Files</strong>
+            before restoring the cloud copy.
+          </p>
+          <p>
+            Close Settings to keep syncing in the background. Open Altus Sync from the launcher
+            to see progress, pause or resume, or enable <strong>Launch at login</strong>. On GNOME, an
+            AppIndicator extension also makes the gear menu available in the top bar.
+          </p>
+
+          <h2 id="recover">Recover files or reconnect a drive</h2>
+          <p>
+            Look for recovered files in <code>~/.local/state/altus-sync/Recovered Files</code>.
+            If you set <code>XDG_STATE_HOME</code>, look under <code>altus-sync/Recovered Files</code>
+            there. In two-way mode, copying a recovered file into the sync folder uploads it again.
+          </p>
+          <p>
+            If the folder disappears or its drive is unmounted, Altus pauses. Restore the original
+            folder and its hidden <code>.altus-pairing</code> marker, or remount the original drive at
+            its paired path. Check that you can read the folder and its contents, then choose
+            <strong>Sync Now</strong>. To switch to a different drive, disconnect and pair a new empty
+            folder. Disconnecting removes the saved token and keeps your local and cloud files.
+          </p>
+          <p>
+            <a href="architecture.html#desktop-sync">How desktop sync works</a> ·
+            <a href="development.html#linux-client-builds-and-tests">Build and test the Linux client</a>
+          </p>
+          <div class="article-end">
+            <a class="back-link" href="../docs.html"
+              >All guides<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+            ><a class="text-link" href="https://github.com/fellowgeek/altus/blob/main/clients/linux/README.md"
+              >View source on GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+            >
+          </div>
+        </article>
+      </div>
+    </main>
+    <footer class="site-foot">
+      <div class="wrap footer-inner">
+        <small>© 2026 Erfan Reed</small>
+        <nav aria-label="Footer navigation">
+          <a href="../docs.html">Documentation</a>
+          <a href="../privacy.html">Privacy policy</a>
+          <a href="https://github.com/fellowgeek/altus/blob/main/LICENSE">MIT license</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

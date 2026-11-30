@@ -5,7 +5,7 @@ An Altus server holds one shared file library. The filesystem holds the bytes in
 ```mermaid
 flowchart LR
     Web[Web browser] --> HTTPS[Nginx]
-    Mac[Mac sync folder] --> HTTPS
+    Desktop[Linux or Mac sync folder] --> HTTPS
     Mobile[iPhone or iPad] --> HTTPS
     HTTPS --> PHP[PHP-FPM and ohCRUD]
     PHP --> DB[(SQLite index and change journal)]
@@ -29,13 +29,17 @@ A rename in the browser changes the name on disk and updates its index entry. Mo
 
 A host-side copy changes the filesystem before SQLite knows about it. **Quick Sync** walks storage, reconciles folders from parents to children, and records new and changed files in a database transaction. It marks missing entries inactive and can reactivate an existing entry when its path reappears. File changes are detected from size and modification time. If an external tool preserves both while replacing the contents, update the modification time and scan again. [Sync controller](public/app/controllers/cSync.php)
 
-## Mac sync
+<a id="mac-sync"></a>
 
-The Mac keeps a full local copy and tracks revisions in the server’s SQLite change journal. The first authenticated inventory request initializes the journal and records the current inventory. SQLite triggers then record changes to indexed paths, file contents, and active status. A web or mobile upload enters the journal as part of its database write. A direct server-side copy enters through Quick Sync. [Change journal](public/app/models/DesktopChanges.php) · [Inventory endpoint](public/app/controllers/cDesktop.php)
+## Desktop sync
 
-The Mac reads up to 512 changes per page, checks for remote updates every 30 seconds, and responds to local filesystem events. Conditional writes carry the server’s library identity and last observed revision. When the server rejects a stale revision, the client fetches changes before retrying. The browser can request just the current revision to refresh an open view. [Sync engine](clients/macos/Altus/SyncEngine.swift) · [Web client](public/themes/altus/assets/js/altus.js)
+The Linux and Mac clients each keep a full local copy and track revisions in the server’s SQLite change journal. The first authenticated inventory request initializes the journal and records the current inventory. SQLite triggers then record changes to indexed paths, file contents, and active status. A web or mobile upload enters the journal as part of its database write. A direct server-side copy enters through Quick Sync. [Change journal](public/app/models/DesktopChanges.php) · [Inventory endpoint](public/app/controllers/cDesktop.php)
 
-Interactive pairing requests the account’s API token after successful sign-in, including any required two-factor challenge. The Mac saves that token in the login keychain and uses it to renew its session. Transfers use the resulting session cookie and CSRF token. Rotating the account token affects clients relying on it for renewal. [Mac connection and sync modes](clients/macos/README.md) · [Mac network client](clients/macos/Altus/Cloud.swift)
+Both clients read up to 512 changes per page, check for remote updates every 30 seconds, and respond to local filesystem events. Conditional writes carry the server’s library identity and last observed revision. When the server rejects a stale revision, the client fetches changes before retrying. The browser can request just the current revision to refresh an open view. [Linux sync engine](clients/linux/src/engine.rs) · [Mac sync engine](clients/macos/Altus/SyncEngine.swift) · [Web client](public/themes/altus/assets/js/altus.js)
+
+Interactive pairing requests the account’s API token after successful sign-in, including any required two-factor challenge. Linux stores that token in a freedesktop Secret Service keyring, and macOS stores it in the login keychain. Each client uses its saved token to renew its session. Transfers use the resulting session cookie and CSRF token. Rotating the account token affects clients relying on it for renewal. [Mac connection and sync modes](clients/macos/README.md) · [Mac network client](clients/macos/Altus/Cloud.swift)
+
+On Linux, filesystem events trigger a scan. Before sending a deletion, the client checks the pairing marker, directory and mount identities, and requires a complete, readable scan. If a drive disappears, sync pauses until the original folder is available again. [Linux filesystem checks](clients/linux/src/disk.rs) · [Folder recovery](clients/linux/README.md#recovery-and-drive-changes)
 
 ## iPhone and iPad
 

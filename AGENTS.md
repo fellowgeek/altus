@@ -17,7 +17,7 @@ Use the MCP Memory server with the current checkout as the project root and name
 
 - Register routes in [public/routes.php](public/routes.php). Declare controller and method permissions and permitted HTTP verbs. Use the framework’s current session identity and CSRF handling. Follow the existing JSON response convention for API requests.
 - Validate all client-provided names, IDs, and physical paths. Keep direct Nginx access to storage blocked in both server configurations. Serve cloud previews and downloads through the authenticated streaming controller.
-- Check server changes against all three clients. The [cloud API and test guide](docs/development.md) covers request formats, desktop inventory, and verification commands.
+- Check server changes against the web, Mac, Linux, and iOS clients. The [cloud API and test guide](docs/development.md) covers request formats, desktop inventory, and verification commands.
 
 ## Web interface changes
 
@@ -30,4 +30,4 @@ Consult the Impeccable skill, [design system](DESIGN.md), and [product conventio
 
 ## Local verification
 
-Use the [installation instructions](docs/install.md) for a fresh checkout. Run the [server tests](docs/development.md#server-tests) against their disposable fixtures and the [Apple client checks](docs/development.md#apple-client-builds-and-tests) for the client you changed. Protect the operator’s live database, settings, and storage during testing.
+Use the [installation instructions](docs/install.md) for a fresh checkout. Run the [server tests](docs/development.md#server-tests) against their disposable fixtures and the relevant [Linux](docs/development.md#linux-client-builds-and-tests) or [Apple client checks](docs/development.md#apple-client-builds-and-tests). Protect the operator’s live database, settings, and storage during testing.

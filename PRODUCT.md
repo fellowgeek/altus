@@ -4,11 +4,11 @@
 
 ## Platform
 
-The responsive web client is the primary interface for a self-hosted personal library. Companion apps bring the same files to a Finder folder on Mac and to iPhone and iPad, including offline Favorites on mobile. [Client guides](README.md#connect-your-devices)
+The responsive web client is the primary interface for a self-hosted personal library. The Linux and Mac clients sync the library to a local folder. On iPhone and iPad, people can save selected Favorites offline. [Client guides](README.md#connect-your-devices)
 
 ## Stack
 
-The server uses PHP, ohCRUD, and SQLite. The cloud browser uses semantic HTML, vanilla CSS and JavaScript, and self-hosted Material Symbols. The Mac app is native Swift. The iOS app combines bundled web assets with Swift for system integrations.
+The server uses PHP, ohCRUD, and SQLite. The cloud browser uses semantic HTML, vanilla CSS and JavaScript, and self-hosted Material Symbols. The Linux app uses Rust and GTK4. The Mac app is native Swift. The iOS app combines bundled web assets with Swift for system integrations.
 
 ## Users
 
@@ -20,7 +20,7 @@ Let someone find, open, and organize a file from any connected client while keep
 
 ## Positioning
 
-Quick Sync indexes changes made directly on disk. The desktop client synchronizes a complete folder, while the mobile client downloads selected Favorites for offline use. [Architecture](ARCHITECTURE.md)
+Quick Sync indexes changes made directly on disk. Each desktop client synchronizes a complete folder, while the mobile client downloads selected Favorites for offline use. [Architecture](ARCHITECTURE.md)
 
 ## Mode
 

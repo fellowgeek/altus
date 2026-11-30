@@ -1,6 +1,6 @@
 # Altus developer reference
 
-The browser, Mac, and mobile clients share the cloud API under `/api/v1`. Run shell commands below from the checkout root. [System architecture](../ARCHITECTURE.md) · [Framework internals](DOCUMENTATION.md)
+The browser, Linux, Mac, and mobile clients share the cloud API under `/api/v1`. Run shell commands below from the checkout root. [System architecture](../ARCHITECTURE.md) · [Framework internals](DOCUMENTATION.md)
 
 ## Sign in and make a request
 
@@ -32,7 +32,7 @@ Paths in this table are relative to `/api/v1`. Replace `:id` with the numeric it
 | POST | `/sync` | Reconcile host-side storage changes with the file index. |
 | GET | `/desktop/` | Read a page of journal entries using `after` and optional `until`, or use `revision_only=1` to check for changes. |
 
-The [route table](../public/routes.php) maps these paths to their controllers. See [desktop synchronization](../ARCHITECTURE.md#mac-sync) for cursor checks and session renewal.
+The [route table](../public/routes.php) maps these paths to their controllers. See [desktop synchronization](../ARCHITECTURE.md#desktop-sync) for cursor checks and session renewal.
 
 ## Server tests
 
@@ -74,6 +74,22 @@ private/setup/test-native.sh 24.04 8.4 --add-php-ppa
 
 Additional isolated security tests are described in
 [private/security/README.md](../private/security/README.md).
+
+## Linux client builds and tests
+
+On a Linux machine with the [build dependencies](../clients/linux/README.md#build-and-verify) installed, run the following commands from the checkout root.
+
+```sh
+cd clients/linux
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+packaging/build-deb.sh
+```
+
+The packaging script builds the release binary and writes a native package to `dist/`. For a website release, copy the verified AMD64 and ARM64 packages to `www/downloads/` at the checkout root and update the download links in the Linux guides.
+
+Run `python3 tests/fixture.py` from `clients/linux` to exercise the sync engine against a disposable HTTPS server. Run `tests/desktop-smoke.sh` to check launcher activation, autostart settings, and token storage in a private keyring. The Linux guide lists [fixture prerequisites and tested desktops](../clients/linux/README.md#build-and-verify).
 
 ## Apple client builds and tests
 

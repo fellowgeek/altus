@@ -45,11 +45,12 @@
           <a href="#sign-in-and-make-a-request">Sign in and make a request</a>
           <a href="#cloud-endpoints">Cloud endpoints</a>
           <a href="#server-tests">Server tests</a>
+          <a href="#linux-client-builds-and-tests">Linux client builds and tests</a>
           <a href="#apple-client-builds-and-tests">Apple client builds and tests</a>
         </nav>
         <article class="prose" id="article">
           <p>
-            The browser, Mac, and mobile clients share the cloud API under <code>/api/v1</code>. Run shell
+            The browser, Linux, Mac, and mobile clients share the cloud API under <code>/api/v1</code>. Run shell
             commands below from the checkout root. <a href="architecture.html">System architecture</a> ·
             <a href="framework.html">Framework internals</a>
           </p>
@@ -211,7 +212,7 @@
           <p>
             The <a href="https://github.com/fellowgeek/altus/blob/main/public/routes.php">route table</a> maps
             these paths to their controllers. See
-            <a href="architecture.html#mac-sync">desktop synchronization</a> for cursor checks and session
+            <a href="architecture.html#desktop-sync">desktop synchronization</a> for cursor checks and session
             renewal.
           </p>
 
@@ -294,6 +295,24 @@ private/setup/test-native.sh 24.04 8.4 --add-php-ppa
             <a href="https://github.com/fellowgeek/altus/blob/main/private/security/README.md"
               >private/security/README.md</a
             >.
+          </p>
+
+          <h2 id="linux-client-builds-and-tests">Linux client builds and tests</h2>
+          <p>
+            Install the Rust toolchain and native libraries listed in the
+            <a href="https://github.com/fellowgeek/altus/blob/main/clients/linux/README.md#build-and-verify">Linux build guide</a>.
+            From the checkout root, run the checks and build a package for your machine.
+          </p>
+          <pre><code class="language-sh">cd clients/linux
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+packaging/build-deb.sh</code></pre>
+          <p>
+            From the same directory, run <code>python3 tests/fixture.py</code> for the disposable HTTPS
+            sync tests. Run <code>tests/desktop-smoke.sh</code> to check launcher activation, autostart
+            settings, and token storage in a private keyring. To install a prebuilt package, follow the
+            <a href="linux.html">Linux desktop guide</a>.
           </p>
 
           <h2 id="apple-client-builds-and-tests">Apple client builds and tests</h2>

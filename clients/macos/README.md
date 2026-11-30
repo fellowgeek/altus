@@ -28,4 +28,4 @@ After you pair Altus, macOS may ask permission for **Altus** to read **“Altus 
 
 Ordinary uploads and downloads use the active session. There is no per-file prompt or fixed prompt schedule. A locked login keychain may need unlocking, and installing a different ad-hoc build can trigger a fresh approval because macOS can identify it as a different copy of Altus. [Apple’s guide to Keychain access](https://support.apple.com/guide/mac-help/kychn002/mac)
 
-[How desktop sync works](../../ARCHITECTURE.md#mac-sync) · [Builds and tests](../../docs/development.md#apple-client-builds-and-tests) · [Altus project](../../README.md)
+[How desktop sync works](../../ARCHITECTURE.md#desktop-sync) · [Builds and tests](../../docs/development.md#apple-client-builds-and-tests) · [Altus project](../../README.md)

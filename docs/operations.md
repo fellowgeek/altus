@@ -37,7 +37,7 @@ docker compose exec -T --user www-data php php /app/index.php "/api/v1/sync/"
 On a native install, run `sudo -u altus php8.5 public/index.php "/api/v1/sync/"`,
 substituting the installed PHP version. Confirm the storage disk is mounted before
 scanning. Entries missing on disk become inactive in the index and those changes
-can propagate to synced Macs.
+can propagate to paired Linux and Mac folders.
 
 For populated storage, stop writes, back it up, copy to the mounted disk, verify
 the copy, then arrange the `storage/` symlink yourself. Do not delete the original
