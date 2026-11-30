@@ -44,7 +44,7 @@
           <strong>On this page</strong>
           <a href="#from-a-url-to-a-file">From a URL to a file</a>
           <a href="#files-on-disk-and-in-sqlite">Files on disk and in SQLite</a>
-          <a href="#mac-sync">Mac sync</a>
+          <a href="#desktop-sync">Desktop sync</a>
           <a href="#iphone-and-ipad">iPhone and iPad</a>
         </nav>
         <article class="prose" id="article">
@@ -57,7 +57,7 @@
 
           <pre><code class="language-mermaid">flowchart LR
     Web[Web browser] --&gt; HTTPS[Nginx]
-    Mac[Mac sync folder] --&gt; HTTPS
+    Desktop[Linux or Mac sync folder] --&gt; HTTPS
     Mobile[iPhone or iPad] --&gt; HTTPS
     HTTPS --&gt; PHP[PHP-FPM and ohCRUD]
     PHP --&gt; DB[(SQLite index and change journal)]
@@ -136,10 +136,10 @@
             >
           </p>
 
-          <h2 id="mac-sync">Mac sync</h2>
+          <h2 id="desktop-sync"><span id="mac-sync">Desktop sync</span></h2>
 
           <p>
-            The Mac keeps a full local copy and tracks revisions in the server’s SQLite change journal. The
+            The Linux and Mac clients each keep a full local copy and track revisions in the server’s SQLite change journal. The
             first authenticated inventory request initializes the journal and records the current inventory.
             SQLite triggers then record changes to indexed paths, file contents, and active status. A web or
             mobile upload enters the journal as part of its database write. A direct server-side copy enters
@@ -154,12 +154,13 @@
           </p>
 
           <p>
-            The Mac reads up to 512 changes per page, checks for remote updates every 30 seconds, and responds
-            to local filesystem events. Conditional writes carry the server’s library identity and last
+            Both clients read up to 512 changes per page, check for remote updates every 30 seconds, and respond to
+            local filesystem events. Conditional writes carry the server’s library identity and last
             observed revision. When the server rejects a stale revision, the client fetches changes before
             retrying. The browser can request just the current revision to refresh an open view.
+            <a href="https://github.com/fellowgeek/altus/blob/main/clients/linux/src/engine.rs">Linux sync engine</a> ·
             <a href="https://github.com/fellowgeek/altus/blob/main/clients/macos/Altus/SyncEngine.swift"
-              >Sync engine</a
+              >Mac sync engine</a
             >
             ·
             <a href="https://github.com/fellowgeek/altus/blob/main/public/themes/altus/assets/js/altus.js"
@@ -169,12 +170,19 @@
 
           <p>
             Interactive pairing requests the account’s API token after successful sign-in, including any
-            required two-factor challenge. The Mac saves that token in the login keychain and uses it to renew
-            its session. Transfers use the resulting session cookie and CSRF token. Rotating the account token
+            required two-factor challenge. Linux stores that token in a Secret Service keyring, and macOS uses the
+            login keychain. Each client uses its saved token to renew its session. Transfers use the resulting session cookie and CSRF token. Rotating the account token
             affects clients relying on it for renewal. <a href="mac.html">Mac connection and sync modes</a> ·
             <a href="https://github.com/fellowgeek/altus/blob/main/clients/macos/Altus/Cloud.swift"
               >Mac network client</a
             >
+          </p>
+
+          <p>
+            On Linux, a filesystem event triggers a scan. Before sending a deletion, Altus checks the
+            pairing marker, directory and mount identities, and requires a complete, readable scan.
+            If a drive disappears, sync pauses until the original folder is available again.
+            <a href="linux.html#recover">Recover a Linux sync folder</a>
           </p>
 
           <h2 id="iphone-and-ipad">iPhone and iPad</h2>
