@@ -55,15 +55,15 @@
 
           <h2 id="install">Install on Ubuntu</h2>
           <p>
-            Version 0.1.2 is available as a Debian package built on Ubuntu 24.04 LTS. Run
+            Version 0.1.3 is available as a Debian package built on Ubuntu 24.04 LTS. Run
             <code>dpkg --print-architecture</code> to see which download matches your system.
           </p>
           <ul>
-            <li><a href="../downloads/altus-sync_0.1.2_amd64.deb" download>Download for Intel or AMD (amd64)</a></li>
-            <li><a href="../downloads/altus-sync_0.1.2_arm64.deb" download>Download for 64-bit ARM (arm64)</a></li>
+            <li><a href="../downloads/altus-sync_0.1.3_amd64.deb" download>Download for Intel or AMD (amd64)</a></li>
+            <li><a href="../downloads/altus-sync_0.1.3_arm64.deb" download>Download for 64-bit ARM (arm64)</a></li>
           </ul>
           <p>Run this command from the directory containing your download.</p>
-          <pre><code class="language-sh">sudo apt install "./altus-sync_0.1.2_$(dpkg --print-architecture).deb"</code></pre>
+          <pre><code class="language-sh">sudo apt install "./altus-sync_0.1.3_$(dpkg --print-architecture).deb"</code></pre>
           <p>
             If Altus is already running, choose <strong>Quit Altus</strong> in Settings and reopen
             <strong>Altus Sync</strong> from the launcher to use the new version. Your folder pairing carries over.
@@ -114,6 +114,11 @@
           </p>
 
           <h2 id="recover">Recover files or reconnect a drive</h2>
+          <p>
+            Follow completed transfers and errors in the activity log. Altus keeps the previous
+            5 MiB log in the same directory as <code>sync.log.1</code>.
+          </p>
+          <pre><code class="language-sh">tail -F "${XDG_STATE_HOME:-$HOME/.local/state}/altus-sync/sync.log"</code></pre>
           <p>
             Look for recovered files in <code>~/.local/state/altus-sync/Recovered Files</code>.
             If you set <code>XDG_STATE_HOME</code>, look under <code>altus-sync/Recovered Files</code>
