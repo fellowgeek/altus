@@ -55,18 +55,23 @@
 
           <h2 id="install">Install on Ubuntu</h2>
           <p>
-            Version 0.1.0 is available as a Debian package built on Ubuntu 24.04 LTS. Run
+            Version 0.1.1 is available as a Debian package built on Ubuntu 24.04 LTS. Run
             <code>dpkg --print-architecture</code> to see which download matches your system.
           </p>
           <ul>
-            <li><a href="../downloads/altus-sync_0.1.0_amd64.deb" download>Download for Intel or AMD (amd64)</a></li>
-            <li><a href="../downloads/altus-sync_0.1.0_arm64.deb" download>Download for 64-bit ARM (arm64)</a></li>
+            <li><a href="../downloads/altus-sync_0.1.1_amd64.deb" download>Download for Intel or AMD (amd64)</a></li>
+            <li><a href="../downloads/altus-sync_0.1.1_arm64.deb" download>Download for 64-bit ARM (arm64)</a></li>
           </ul>
           <p>Run this command from the directory containing your download.</p>
-          <pre><code class="language-sh">sudo apt install "./altus-sync_0.1.0_$(dpkg --print-architecture).deb"</code></pre>
+          <pre><code class="language-sh">sudo apt install "./altus-sync_0.1.1_$(dpkg --print-architecture).deb"</code></pre>
           <p>
-            Use a desktop with GTK 4.10 or later, a session bus, and a Secret Service provider such as
-            GNOME Keyring. The app has been tested on Ubuntu 24.04 and 26.04, including GNOME on Wayland.
+            If Altus is already running, choose <strong>Quit Altus</strong> in Settings and reopen
+            <strong>Altus Sync</strong> from the launcher to use the new version. Your folder pairing carries over.
+          </p>
+          <p>
+            Use a desktop with GTK 4.10 or later, libadwaita 1, a session bus, and a Secret Service
+            provider such as GNOME Keyring. The app has been tested on Ubuntu 24.04 and 26.04, including
+            GNOME on Wayland.
           </p>
 
           <h2 id="connect">Connect a folder</h2>

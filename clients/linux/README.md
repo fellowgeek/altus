@@ -4,13 +4,15 @@ Altus Sync keeps a complete local copy of the server’s shared library. Open **
 
 ## Install
 
-Packages built on Ubuntu 24.04 LTS are available for [Intel and AMD 64-bit computers](dist/altus-sync_0.1.0_amd64.deb) and [64-bit ARM computers](dist/altus-sync_0.1.0_arm64.deb). Check your architecture with `dpkg --print-architecture`. Run the installation command from the directory containing the downloaded package.
+Packages built on Ubuntu 24.04 LTS are available for [Intel and AMD 64-bit computers](dist/altus-sync_0.1.1_amd64.deb) and [64-bit ARM computers](dist/altus-sync_0.1.1_arm64.deb). Check your architecture with `dpkg --print-architecture`. Run the installation command from the directory containing the downloaded package.
 
 ```sh
-sudo apt install "./altus-sync_0.1.0_$(dpkg --print-architecture).deb"
+sudo apt install "./altus-sync_0.1.1_$(dpkg --print-architecture).deb"
 ```
 
-The package installs the application launcher and `altus-sync`. A compatible desktop needs GTK 4.10 or later, a session D-Bus, OpenSSL 3, SQLite, trusted CA certificates and a freedesktop Secret Service provider such as GNOME Keyring. The client uses Linux procfs, inotify and same-filesystem atomic renames. Use a native, case-sensitive local filesystem. Earlier Ubuntu releases, network filesystems and Flatpak/Snap confinement have not been qualified.
+If you are updating a running copy, choose **Quit Altus** in Settings and reopen **Altus Sync** from the launcher to use the new version. Your folder pairing carries over.
+
+The package installs the application launcher and `altus-sync`. A compatible desktop needs GTK 4.10 or later, libadwaita 1, a session D-Bus, OpenSSL 3, SQLite, trusted CA certificates and a freedesktop Secret Service provider such as GNOME Keyring. The client uses Linux procfs, inotify and same-filesystem atomic renames. Use a native, case-sensitive local filesystem. Earlier Ubuntu releases, network filesystems and Flatpak/Snap confinement have not been qualified.
 
 ## Connect a folder
 
@@ -50,7 +52,7 @@ The client syncs ordinary files and directories under your Linux user account. S
 On Ubuntu 24.04, install the following packages and a current stable Rust toolchain with Cargo, rustfmt and Clippy. The release toolchain used here was Rust 1.100.1.
 
 ```sh
-sudo apt install build-essential pkg-config libgtk-4-dev libsqlite3-dev libssl-dev libdbus-1-dev
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libsqlite3-dev libssl-dev libdbus-1-dev
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
@@ -68,7 +70,7 @@ python3 tests/fixture.py
 
 Run the same fixture with `--mount-test` inside a disposable Linux mount namespace with mount privileges to exercise an actual tmpfs unmount. Run it as an ordinary user to exercise unreadable directories. The suite checks shared inventory across accounts, pagination, TOTP, session renewal, interrupted downloads, uncertain upload receipts, conflicts, mode switches, watcher rescan signals and the complete paginated server inventory after each unsafe-root scenario.
 
-`tests/desktop-smoke.sh` uses a private session bus, GNOME Keyring, Xvfb, Openbox and xdotool to exercise token storage, launch-at-login settings and launcher activation without a tray host. On Ubuntu these tools are supplied by `dbus-x11 gnome-keyring xvfb xauth openbox xdotool`. The fixture and desktop checks are explicitly invoked because each needs its own services.
+`tests/desktop-smoke.sh` uses a private session bus, GNOME Keyring, Xvfb, Openbox and xdotool to exercise token storage, launch-at-login settings and launcher activation without a tray host. It also checks that Settings paints an opaque background in light and dark mode when the theme requests transparency. On Ubuntu these tools are supplied by `dbus-x11 gnome-keyring xvfb xauth openbox xdotool`. The fixture and desktop checks are explicitly invoked because each needs its own services.
 
 ### Verified environments
 

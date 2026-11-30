@@ -17,6 +17,7 @@ fi
 application=$2
 printf '%s' 'disposable-keyring-password' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
 cargo test --locked --test linux secret_service_round_trip -- --ignored
+cargo test --locked --bin altus-sync settings_paints_an_opaque_surface -- --ignored
 openbox >/dev/null 2>&1 &
 wm=$!
 "$application" &

@@ -1,13 +1,13 @@
 [package]
 name = "altus-sync"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT"
 description = "Native Linux folder synchronization for Altus"
 
 [features]
 default = ["desktop"]
-desktop = ["dep:gtk", "dep:ksni"]
+desktop = ["dep:adw", "dep:gtk", "dep:ksni"]
 
 [[bin]]
 name = "altus-sync"
@@ -15,6 +15,7 @@ path = "src/main.rs"
 required-features = ["desktop"]
 
 [dependencies]
+adw = { package = "libadwaita", optional = true, version = "0.8" }
 anyhow = "1"
 directories = "6"
 futures-util = "0.3"

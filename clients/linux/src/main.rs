@@ -9,9 +9,7 @@ use tray::Action;
 
 fn main() -> glib::ExitCode {
     let background = std::env::args_os().any(|arg| arg == "--background");
-    let app = gtk::Application::builder()
-        .application_id("org.altus.Sync")
-        .build();
+    let app = application();
     // GApplication forwards subsequent activations over the user's session bus.
     // Only the primary instance creates a worker, a tray and a database writer.
     app.connect_activate(move |app| {
@@ -30,6 +28,16 @@ fn main() -> glib::ExitCode {
     });
     app.run_with_args(&["altus-sync"])
 }
+
+fn application() -> gtk::Application {
+    // Adwaita initializes the light or dark palette before GTK styles any
+    // widgets. Some GTK themes reference its named colors for the entire form.
+    adw::Application::builder()
+        .application_id("org.altus.Sync")
+        .build()
+        .upcast()
+}
+
 fn group() -> gtk::Box {
     gtk::Box::new(gtk::Orientation::Vertical, 8)
 }
@@ -342,6 +350,7 @@ fn window(
         .default_height(620)
         .hide_on_close(true)
         .build();
+    install_settings_background(&window);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 18);
     for setter in [
         gtk::Box::set_margin_top,
@@ -494,5 +503,56 @@ fn window(
     );
     if !background {
         window.present();
+    }
+}
+
+fn install_settings_background(window: &gtk::ApplicationWindow) {
+    // Keep the wallpaper out of the form even when a theme makes windows
+    // translucent. Scope the override to this window and keep its theme color.
+    window.add_css_class("altus-settings");
+    let provider = gtk::CssProvider::new();
+    provider.load_from_data("window.altus-settings { background-color: @window_bg_color; }");
+    gtk::style_context_add_provider_for_display(
+        &gtk::prelude::WidgetExt::display(window),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_USER + 1,
+    );
+}
+
+#[cfg(test)]
+mod appearance_tests {
+    use super::*;
+    use gtk::cairo::{Context, Format, ImageSurface};
+
+    #[test]
+    #[ignore = "requires a display and a private session bus"]
+    #[allow(deprecated)] // GTK 4.10 exposes the widget background through its Cairo API.
+    fn settings_paints_an_opaque_surface_in_both_color_schemes() {
+        let app = application();
+        app.register(None::<&gio::Cancellable>).unwrap();
+        let window = gtk::ApplicationWindow::builder().application(&app).build();
+        let theme = gtk::CssProvider::new();
+        theme.load_from_data("window.background { background-color: transparent; }");
+        gtk::style_context_add_provider_for_display(
+            &gtk::prelude::WidgetExt::display(&window),
+            &theme,
+            gtk::STYLE_PROVIDER_PRIORITY_USER,
+        );
+        install_settings_background(&window);
+
+        for scheme in [adw::ColorScheme::ForceLight, adw::ColorScheme::ForceDark] {
+            adw::StyleManager::default().set_color_scheme(scheme);
+            let mut surface = ImageSurface::create(Format::ARgb32, 64, 64).unwrap();
+            let context = Context::new(&surface).unwrap();
+            gtk::render_background(&window.style_context(), &context, 0.0, 0.0, 64.0, 64.0);
+            drop(context);
+            // Sample the window interior, away from its rounded corners and shadow.
+            let center = 32 * surface.stride() as usize + 32 * 4;
+            let pixels = surface.data().unwrap();
+            let argb = u32::from_ne_bytes(pixels[center..center + 4].try_into().unwrap());
+            assert_eq!(argb >> 24, 255, "{scheme:?} window background");
+            let red = (argb >> 16) & 255;
+            assert_eq!(red > 127, scheme == adw::ColorScheme::ForceLight);
+        }
     }
 }
