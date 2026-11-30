@@ -2,13 +2,13 @@
 
 <!-- impeccable:design-schema 1 -->
 
-## Design Philosophy & Mode
+## Web interface
 
-Altus operates in **Operate** mode. Scanability, native expectations, instant feedback, and clean visual hierarchy supersede decorative excess. The interface disappears into the user's workflow, giving immediate access to files, folders, and operations.
+Altus uses **Operate** mode. Keep filenames readable in dense lists, selection visible in either theme, and progress visible during transfers. The [cloud stylesheet](public/themes/altus/assets/css/altus.css) defines the tokens below.
 
 - **Theme Strategy:** Subtle surfaces derived from the selected accent (`--color-accent: #3b82f6` by default), with stronger color reserved for actions and selection.
 - **Sidebar Tint:** A deeper accent tint distinguishes navigation from the workspace in both light and dark themes. Dark navigation uses a darker base, while content surfaces stay elevated.
-- **Iconography:** Exclusively Google Material Symbols Outlined (`.material-symbols-outlined`), drawn in uniform stroke and weight (400, 24px default).
+- **Iconography:** Exclusively Google Material Symbols Outlined (`.material-symbols-outlined`), with weight 400, optical size 24, and a default display size of 20px.
 - **Zero Third-Party UI Frameworks:** 100% Vanilla CSS3 with standard CSS Custom Properties and Semantic HTML5.
 
 ---
@@ -17,7 +17,7 @@ Altus operates in **Operate** mode. Scanability, native expectations, instant fe
 
 - **Font Family:** Single workhorse UI sans stack:
   ```css
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   ```
 - **Scale:** Fixed rem scale with tight ratio (~1.125-1.2):
   - `--text-2xs`: `0.6875rem` (11px) - Metadata tags, file extensions badge
@@ -53,6 +53,7 @@ The tokens below remain neutral fallbacks. In browsers supporting `color-mix()`,
 Muted text uses `#4d5b70` in light mode and `#adbacb` in dark mode on these tinted surfaces to preserve readability, including hover and pressed states. Semantic feedback and custom folder colors retain their existing roles.
 
 #### Neutral Fallbacks
+
 - `--color-bg-app`: `#f8fafc` (Slate 50 - Base app backdrop)
 - `--color-bg-surface`: `#ffffff` (White - Content cards, modals, table rows)
 - `--color-bg-sidebar`: `#f1f5f9` (Slate 100 - Left sidebar & header neutral)
@@ -63,12 +64,14 @@ Muted text uses `#4d5b70` in light mode and `#adbacb` in dark mode on these tint
 - `--color-border-subtle`: `#f1f5f9` (Slate 100 - Sub-item dividers)
 
 ### Foreground & Text
+
 - `--color-text-primary`: `#0f172a` (Slate 900 - High contrast headings, file names)
 - `--color-text-secondary`: `#475569` (Slate 600 - File sizes, metadata, labels, >4.5:1 contrast)
 - `--color-text-muted`: `#64748b` (Slate 500 - Inactive icons, placeholder text)
 - `--color-text-inverse`: `#ffffff` (White on primary buttons)
 
 ### Primary Accent & User-Selectable Palettes (`[data-accent]`)
+
 - `--color-accent`: `#3b82f6` (Blue 500 default - Primary buttons, active nav, focus rings)
 - `--color-accent-hover`: `#2563eb` (Blue 600 - Accent hover)
 - `--color-accent-subtle`: `#eff6ff` (Blue 50 - Selected item background tint)
@@ -85,12 +88,14 @@ Muted text uses `#4d5b70` in light mode and `#adbacb` in dark mode on these tint
   - `teal`: `#14b8a6` (Hover `#0d9488`)
 
 ### Semantic Status
+
 - `--color-success`: `#16a34a` / `--color-success-bg`: `#f0fdf4` / `--color-success-border`: `#bbf7d0`
 - `--color-warning`: `#d97706` / `--color-warning-bg`: `#fffbeb` / `--color-warning-border`: `#fde68a`
 - `--color-danger`: `#dc2626` / `--color-danger-bg`: `#fef2f2` / `--color-danger-border`: `#fecaca`
 - `--color-info`: `#0284c7` / `--color-info-bg`: `#f0f9ff` / `--color-info-border`: `#bae6fd`
 
-### Folder Custom Color Badges (PRD 6.2)
+### Folder colors
+
 - `--folder-red`: `#ef4444` (Classic Rainbow Red)
 - `--folder-orange`: `#f97316` (Classic Rainbow Orange)
 - `--folder-yellow`: `#eab308` (Classic Rainbow Yellow)
@@ -104,7 +109,7 @@ Muted text uses `#4d5b70` in light mode and `#adbacb` in dark mode on these tint
 
 ## Depth & Elevation
 
-Offsets with soft blurs (avoiding hard neobrutalist block shadows):
+Use the light-theme shadow tokens below for elevation. Dark mode has corresponding values in the stylesheet.
 - `--shadow-xs`: `0 1px 2px 0 rgba(15, 23, 42, 0.04)`
 - `--shadow-sm`: `0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.06)`
 - `--shadow-md`: `0 4px 6px -1px rgba(15, 23, 42, 0.07), 0 2px 4px -2px rgba(15, 23, 42, 0.05)`

@@ -1,10 +1,10 @@
-# Database Object
+# Database queries with PDO
 
-The `DB` object is in charge of all the CRUD (*C*reate *R*ead *U*pdate *D*elete) work. This class inherits from `Core`, and comes with all the properties and methods that `Core` has.
+Altus models and controllers use [DB](../public/ohcrud/DB.php) to open a PDO connection, bind query parameters, and read or update records. DB inherits response and error handling from [Core](Core.md).
 
 ## Properties
 
-In addition to the `Core` object properties, the `DB` object has:
+Use these properties to inspect the connection and query results.
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ In addition to the `Core` object properties, the `DB` object has:
 
 ## Methods
 
-Same as `Core` object plus the following:
+Reads place rows in `data`. Call `first()` to take one row, or check `success` and `errors` after a write.
 
 | Method | Description | Return Value |
 | --- | --- | --- |
@@ -24,6 +24,6 @@ Same as `Core` object plus the following:
 | `read($table, $where="", ...)` | Reads records from the database. | `DB` Object |
 | `update($table, $data, $where, ...)` | Updates records in the database. | `DB` Object |
 | `delete($table, $where, ...)` | Deletes records from the database. | `DB` Object |
-| `first()` | Returns the first element of the `data` property. This method will terminate a method chain. | Object |
+| `first()` | Returns the first row, or false for an empty result. | Object or false |
 | `getPrimaryKeyColumn($table)` | Returns the primary key column name for a given table. | string / null |
-| `details($table = '', $returnColumnDetails = false)` | Returns the details of all tables or a specific table. If `$returnColumnDetails` is true, it also returns column details, including auto-detected data types for each column. | \stdClass / void |
+| `details($table = '', $returnColumnDetails = false)` | Returns the details of all tables or a specific table. If `$returnColumnDetails` is true, it also returns column details, including auto-detected data types for each column. | Schema object, or controller on error |

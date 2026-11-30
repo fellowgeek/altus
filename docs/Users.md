@@ -1,45 +1,13 @@
-# Users Object
+# Accounts and sign-in
 
-The `Users` object is the ohCRUD's way of handling users and permissions. It extends the `DB` object.
+Altus keeps credentials in the SQLite `Users` table. The `user` account has cloud access at permission level 2. The `admin` account at level 1 can also manage CMS pages and accounts. Both see the same cloud library. Ubuntu setup generates a password for each initial account. Local Docker development uses the initial credentials in the [install guide](install.md).
 
-When `__OHCRUD_DEBUG_MODE__` is set to `TRUE`, if the `Users` table does not exist, ohCRUD will auto-create the table and insert a default admin user into it.
+## Password and two-factor sessions
 
-### Default Admin Credentials
+The cloud login controller calls `Users::login`. For an account with two-factor authentication enabled, a valid password starts a pending challenge. `POST /api/v1/auth/verify` checks the authenticator code against that challenge in the same session. Successful authentication rotates the session and returns a new CSRF token. [Authentication controller](../public/app/controllers/cCloudAuth.php) · [Users implementation](../public/ohcrud/Users.php)
 
-*   **Username:** admin
-*   **Password:** admin
+The password verification and encrypted account secrets depend on the installation secret. Preserve the matching `public/settings.php` whenever you back up or migrate the database. [Operations guide](operations.md)
 
-## Methods
+## Desktop pairing
 
-Same as `DB` object plus the following:
-
-| Method | Description | Return Value |
-| --- | --- | --- |
-| `create($table, $data=array())` | Overrides the `DB::create` method to hash passwords and generate a token. | `Users` Object |
-| `update($table, $data, $where, ...)` | Overrides the `DB::update` method to hash passwords if a new password is provided. | `Users` Object |
-| `enableTOTP($id, $activateTOTP = true)` | Enables or re-generates TOTP for a user. | boolean |
-| `enableTOKEN($id)` | Enables or re-generates an API token for a user. | boolean |
-| `login($username, $password, $token = null)` | Authenticates a user with username/password or an API token. | \stdClass / boolean |
-| `verify($id, $TOTP_CODE)` | Verifies a TOTP code for a user. | \stdClass / boolean |
-| `generateToken($username)` | Generates a randomized API token. | string |
-
-## Authentication Flow
-
-### Username/Password Login
-1. A login request is made with `username` and `password`.
-2. The `login()` method finds the user by `USERNAME` and `STATUS`.
-3. It verifies the password using `password_verify()`.
-4. If successful and TOTP is disabled for the user, it creates a `User` session.
-5. If TOTP is enabled, it creates a `tempUser` session and returns `TOTPVerified = false`. The frontend should then prompt for a TOTP code.
-
-### TOTP Verification
-1. After a successful password login for a TOTP-enabled user, a request is made to `verify()` with the user ID and the `TOTP_CODE`.
-2. The `verify()` method validates the TOTP code against the user's secret.
-3. If valid, it promotes the `tempUser` session to a full `User` session.
-
-### API Token Login
-1. A request is made with a `Token` header. The token is expected to be a concatenation of the user's email hash (SHA1) and the API token.
-2. The `login()` method splits the token to get the hash and the token itself.
-3. It finds the user by the `HASH` and `STATUS`.
-4. It decrypts the stored token and compares it with the one provided.
-5. If valid, it creates a `User` session.
+The Mac requests the account’s API token at interactive sign-in. With two-factor authentication enabled, it requests the token again at the verification step. It keeps the token in the login keychain and uses it to obtain new sessions. An administrator can refresh account secrets in the CMS. Rotating the account token requires paired clients to authenticate again when they next need a session. [Mac Keychain access](../clients/macos/README.md#why-macos-asks-for-a-keychain-password) · [Cloud API](development.md)

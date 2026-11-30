@@ -1,225 +1,44 @@
-# Altus Personal Cloud — System Architecture
+# How Altus works
 
-This document details the architectural design, request lifecycle, database schema, physical storage invariants, and synchronization flows of **Altus Personal Cloud**.
-
----
-
-## 1. Core Architectural Pillars
-
-1. **Direct Physical Filesystem Parity:** Files and directories in `./storage` (mounted to `/storage` in Docker) mirror their exact names and hierarchy on the host disk. No synthetic UUID directories or hash-obfuscated filenames exist on the filesystem.
-2. **Deterministic Path Hashing (`PATH_HASH`):** Both `Folders` and `CloudFiles` store the normalized relative POSIX path (`PATH`) alongside its SHA-256 digest (`PATH_HASH`) backed by a `UNIQUE` SQLite index, enabling $O(1)$ path lookups at any folder depth.
-3. **Sub-Second "Quick Sync" Engine:** Changes made directly on the host filesystem (via Finder, `rsync`, SMB, or CLI) are reconciled into SQLite inside a single atomic transaction via `cSync`.
-4. **Zero Static Storage Exposure:** Nginx strictly blocks direct HTTP requests to `/storage/` (`deny all; return 404;`). All file downloads, inline previews, and media streams pass through ohCRUD authentication and `cStream`.
-5. **Zero Third-Party UI Frameworks:** The Single-Page Application (SPA) is built exclusively with semantic HTML5, Vanilla CSS3 custom properties, modern Vanilla ES6+ JavaScript, and self-hosted Google Material Symbols.
-
----
-
-## 2. High-Level System Topology
-
-```mermaid
-flowchart TD
-    subgraph Clients["Client Layer"]
-        Browser["Desktop & Mobile Web SPA (AltusApp ES6+)"]
-        APIClient["REST / CLI Clients (Token Auth)"]
-    end
-
-    subgraph Proxy["Reverse Proxy Layer (Nginx)"]
-        Nginx["Nginx (Ports 80 / 443 TLS)"]
-        StaticAssets["Static Assets (/themes/altus/assets/)"]
-        StorageDeny["/storage/ Access Guard (HTTP 404 Deny All)"]
-    end
-
-    subgraph App["Application Layer (PHP 8.2-FPM / ohCRUD v2.6)"]
-        Router["ohCRUD Router (Session & Token Auth, Permissions)"]
-        cApp["cApp (SPA Shell Bootstrap)"]
-        cCloudAuth["cCloudAuth & cUserSettings (Auth, Password, TOTP 2FA)"]
-        cFolders["cFolders (CRUD, Recursive Cascades, Favorites)"]
-        cCloudFiles["cCloudFiles (Upload, Move, Rename, Favorites)"]
-        cStream["cStream (RFC 7233 HTTP 206 Byte-Range & ZIP)"]
-        cSync["cSync (Disk-to-DB Quick Sync Engine)"]
-        Models["Models (mFolders, mCloudFiles, Users)"]
-    end
-
-    subgraph Persistence["Storage & Persistence Layer"]
-        SQLite[("SQLite 3 Database (./data.sqlite3)")]
-        Disk[("Physical Filesystem (./storage)")]
-    end
-
-    Browser -->|"HTTPS / Session Cookie"| Nginx
-    APIClient -->|"HTTPS / Token Header"| Nginx
-
-    Nginx -->|"Static CSS/JS/Fonts"| StaticAssets
-    Nginx -.->|"Blocked Direct Access"| StorageDeny
-    Nginx -->|"FastCGI (Port 9000)"| Router
-
-    Router --> cApp
-    Router --> cCloudAuth
-    Router --> cFolders
-    Router --> cCloudFiles
-    Router --> cStream
-    Router --> cSync
-
-    cCloudAuth --> Models
-    cFolders --> Models
-    cCloudFiles --> Models
-    cStream --> Models
-    cSync --> Models
-
-    Models -->|"PDO Prepared Statements"| SQLite
-    cFolders -->|"POSIX mkdir / rename / rmdir"| Disk
-    cCloudFiles -->|"Multipart Write / rename / unlink"| Disk
-    cStream -->|"64 KB Chunked Read Stream"| Disk
-    cSync -->|"Recursive Directory Scan"| Disk
-```
-
----
-
-## 3. Database Schema & Entity Relationships
-
-Altus uses SQLite 3 (`./data.sqlite3`) in Write-Ahead Logging (WAL) compatible mode. All cloud accounts share the global physical `/storage` hierarchy, indexed by `PATH_HASH` (`sha256(strtolower(PATH))`).
-
-```mermaid
-erDiagram
-    USERS {
-        int ID PK
-        string USERNAME
-        string EMAIL
-        string PASSWORD "Bcrypt hash"
-        int PERMISSIONS "1 = Admin, 2 = Cloud User"
-        string TOKEN "API Token"
-        int TOTP "0 = Disabled, 1 = Enabled"
-        string TOTP_SECRET "Encrypted RFC 6238 secret"
-        int STATUS "1 = Active, 0 = Inactive"
-    }
-
-    FOLDERS {
-        int ID PK
-        int USER_ID FK
-        int PARENT_ID FK "0 for root folders"
-        string NAME "COLLATE NOCASE"
-        string PATH "Relative POSIX path"
-        string PATH_HASH UK "SHA-256 of normalized path"
-        string COLOR "Hex badge color"
-        int IS_FAVORITE "0 or 1"
-        int STATUS "1 = Active, 0 = Soft-deleted"
-        string CDATE
-        string MDATE
-    }
-
-    CLOUDFILES {
-        int ID PK
-        int USER_ID FK
-        int FOLDER_ID FK "0 for root files"
-        string NAME "COLLATE NOCASE"
-        string PATH "Relative POSIX path"
-        string PATH_HASH UK "SHA-256 of normalized path"
-        string MIME_TYPE
-        int SIZE "Bytes"
-        string EXTENSION
-        int MTIME "Unix modification timestamp"
-        int IS_FAVORITE "0 or 1"
-        int STATUS "1 = Active, 0 = Soft-deleted"
-        string CDATE
-        string MDATE
-    }
-
-    USERS ||--o{ FOLDERS : "creates / modifies"
-    USERS ||--o{ CLOUDFILES : "uploads / modifies"
-    FOLDERS ||--o{ FOLDERS : "parent of (PARENT_ID)"
-    FOLDERS ||--o{ CLOUDFILES : "contains (FOLDER_ID)"
-```
-
----
-
-## 4. Key Operational Workflows
-
-### 4.1 Disk-to-Database Synchronization ("Quick Sync")
-
-When files or directories are added, modified, or removed directly inside `./storage` on the host machine, `POST /api/v1/sync` (`cSync`) reconciles the filesystem with SQLite in a single database transaction:
-
-```mermaid
-sequenceDiagram
-    participant Client as Web UI / CLI / API
-    participant cSync as cSync Controller
-    participant Disk as Physical Storage (/storage)
-    participant DB as SQLite (Folders & CloudFiles)
-
-    Client->>cSync: POST /api/v1/sync
-    cSync->>Disk: Recursively scan directories & files (skip dotfiles)
-    Disk-->>cSync: Physical paths, sizes, mtimes, MIME types
-    cSync->>DB: BEGIN TRANSACTION
-    cSync->>DB: Load all existing Folders & CloudFiles (Active + Inactive)
-
-    loop Each Physical Directory
-        alt New Path Hash
-            cSync->>DB: INSERT into Folders (STATUS = 1)
-        else Previously Soft-Deleted (STATUS = 0)
-            cSync->>DB: UPDATE Folders SET STATUS = 1, PARENT_ID, NAME
-        end
-    end
-
-    loop Each Physical File
-        alt New Path Hash
-            cSync->>DB: INSERT into CloudFiles (STATUS = 1)
-        else Previously Soft-Deleted (STATUS = 0)
-            cSync->>DB: UPDATE CloudFiles SET STATUS = 1, SIZE, MTIME, FOLDER_ID
-        else Modified on Disk (SIZE or MTIME changed)
-            cSync->>DB: UPDATE CloudFiles SET SIZE, MTIME, MIME_TYPE
-        end
-    end
-
-    loop Active DB Records Missing on Disk
-        cSync->>DB: UPDATE Folders / CloudFiles SET STATUS = 0
-    end
-
-    cSync->>DB: COMMIT TRANSACTION
-    cSync-->>Client: JSON Summary (scanned, added, updated, removed, duration_ms)
-```
-
-### 4.2 Recursive Folder Move & Rename Cascading
-
-Because physical paths mirror database records, renaming or moving a folder cascades across both the filesystem and all descendant records in SQLite:
+An Altus server holds one shared file library. The filesystem holds the bytes in ordinary folders. SQLite indexes the library so clients can browse by name, search across folders, or ask what changed since their last visit. Each account has its own credentials and two-factor settings. The creator recorded on an item does not partition the library.
 
 ```mermaid
 flowchart LR
-    Request["PUT /api/v1/folders/:id"] --> Validate["Validate Target & Check Circular Move"]
-    Validate --> DiskMove["POSIX rename(oldDiskPath, newDiskPath)"]
-    DiskMove --> UpdateFolder["Update Target Folder PATH, PATH_HASH & PARENT_ID"]
-    UpdateFolder --> CascadeChildren["Recursively Update Descendant Folders & CloudFiles PATH and PATH_HASH"]
-    CascadeChildren --> Response["Return Updated Folder JSON"]
+    Web[Web browser] --> HTTPS[Nginx]
+    Mac[Mac sync folder] --> HTTPS
+    Mobile[iPhone or iPad] --> HTTPS
+    HTTPS --> PHP[PHP-FPM and ohCRUD]
+    PHP --> DB[(SQLite index and change journal)]
+    PHP --> Disk[Storage directory]
+    Import[Finder, SMB, or rsync on the host] --> Disk
 ```
 
-### 4.3 RFC 7233 HTTP 206 Byte-Range Media Streaming
+## From a URL to a file
 
-To support instant video/audio scrubbing without exhausting PHP memory limits, `cStream` implements chunked byte-range responses:
+Nginx serves static interface assets and forwards application requests to the PHP entry point. The CMS serves the landing page at `/`. The cloud shell at `/cloud/` loads the HTML and JavaScript file browser with session and CSRF information. Its requests to `/api/v1/` pass through the ohCRUD router’s method, permission, and request checks. [Routes](public/routes.php) · [Cloud shell](public/app/controllers/cApp.php) · [Framework reference](docs/DOCUMENTATION.md)
 
-```mermaid
-sequenceDiagram
-    participant Player as Browser Media Player / Viewer
-    participant Nginx as Nginx Reverse Proxy
-    participant cStream as cStream Controller
-    participant Disk as Physical File (/storage/...)
+For a preview or download, the client requests a file by ID. The streaming controller resolves the indexed path inside storage, chooses the response type and disposition, and reads the file in chunks. A media player can request a byte range and receive just that portion with HTTP 206, for example when seeking ahead in a video. ZIP downloads take a list of file IDs. Cloud storage stays outside the public web root. [Streaming controller](public/app/controllers/cStream.php) · [Nginx configuration](docs/nginx.md)
 
-    Player->>Nginx: GET /api/v1/files/:id/stream (Range: bytes=1048576-)
-    Nginx->>cStream: FastCGI Request
-    cStream->>cStream: Verify Session/Token & Lookup CloudFiles Record
-    cStream->>Disk: fopen() & fseek(1048576)
-    cStream-->>Player: HTTP 206 Partial Content (Content-Range, Accept-Ranges: bytes)
-    loop 64 KB Buffer Chunks
-        Disk-->>cStream: fread(65536)
-        cStream-->>Player: Flush chunk to output stream
-    end
-```
+## Files on disk and in SQLite
 
----
+If you upload `Trips/coast.jpg`, you can find it at `storage/Trips/coast.jpg` on the host. The `Folders` and `CloudFiles` tables store relative paths and an indexed SHA-256 hash of each path. IDs connect folders to their parents and files to folders. File records also carry size, modification time, and MIME type. [Folder model](public/app/models/mFolders.php) · [File model](public/app/models/mCloudFiles.php)
 
-## 5. Frontend SPA Architecture (`AltusApp`)
+A rename in the browser changes the name on disk and updates its index entry. Moving a folder also updates the paths and hashes of its descendants. Deleting a file removes its bytes from storage. An inactive database entry is metadata and cannot restore those bytes. [Folder operations](public/app/controllers/cFolders.php) · [File operations](public/app/controllers/cCloudFiles.php) · [Backups](docs/operations.md#backups-and-updates)
 
-The frontend resides in `public/themes/altus/` and runs as a zero-dependency Single-Page Application:
+### What Quick Sync scans
 
-- **HTML Shell (`public/themes/altus/index.html`):** Semantic layout containing the desktop sidebar, mobile off-canvas drawer, breadcrumb header, grid/list viewport container, context menus, action modals, and media theater previewer.
-- **Theme Engine (`public/themes/altus/assets/css/altus.css`):** Tokenized design system using CSS custom properties under `:root` (Light Mode) and `[data-theme="dark"]` (Dark Mode), paired with an inline `<head>` script for FOUC-free startup.
-- **State & View Controller (`public/themes/altus/assets/js/altus.js`):**
-  - Manages active folder navigation (`currentFolderId`), breadcrumb stack, view mode (`grid` vs `list`), sort state (`name_asc`, `mtime_desc`, `size_desc`, etc.), and active filters (`favorites`, `search`).
-  - Handles sequential/parallel multipart file uploads with live progress bars and collision resolution modals.
-  - Orchestrates the media theater previewer with keyboard navigation (`Esc`, `ArrowLeft`, `ArrowRight`) and pan/zoom image inspection.
+A host-side copy changes the filesystem before SQLite knows about it. **Quick Sync** walks storage, reconciles folders from parents to children, and records new and changed files in a database transaction. It marks missing entries inactive and can reactivate an existing entry when its path reappears. File changes are detected from size and modification time. If an external tool preserves both while replacing the contents, update the modification time and scan again. [Sync controller](public/app/controllers/cSync.php)
+
+## Mac sync
+
+The Mac keeps a full local copy and tracks revisions in the server’s SQLite change journal. The first authenticated inventory request initializes the journal and records the current inventory. SQLite triggers then record changes to indexed paths, file contents, and active status. A web or mobile upload enters the journal as part of its database write. A direct server-side copy enters through Quick Sync. [Change journal](public/app/models/DesktopChanges.php) · [Inventory endpoint](public/app/controllers/cDesktop.php)
+
+The Mac reads up to 512 changes per page, checks for remote updates every 30 seconds, and responds to local filesystem events. Conditional writes carry the server’s library identity and last observed revision. When the server rejects a stale revision, the client fetches changes before retrying. The browser can request just the current revision to refresh an open view. [Sync engine](clients/macos/Altus/SyncEngine.swift) · [Web client](public/themes/altus/assets/js/altus.js)
+
+Interactive pairing requests the account’s API token after successful sign-in, including any required two-factor challenge. The Mac saves that token in the login keychain and uses it to renew its session. Transfers use the resulting session cookie and CSRF token. Rotating the account token affects clients relying on it for renewal. [Mac connection and sync modes](clients/macos/README.md) · [Mac network client](clients/macos/Altus/Cloud.swift)
+
+## iPhone and iPad
+
+The mobile interface ships inside the app. A Swift bridge connects its bundled web view to the authenticated server session, Keychain, Quick Look, and native media playback. The mobile HTML, styles, and scripts live alongside the iOS target and are maintained separately from the PHP web theme. [Mobile interface](clients/ios/Altus/www) · [Swift controller](clients/ios/Altus/AltusController.swift) · [Bundled enClose license](clients/ios/LICENSE-enClose)
+
+Starring a file or folder queues its contents for protected, account-scoped offline storage. The Share Extension uses an App Group to stage incoming files until the user picks a destination in Altus. The server sees a normal file upload. [Offline library](clients/ios/Altus/OfflineLibrary.swift) · [Shared inbox](clients/ios/Altus/SharedInbox.swift) · [Run the iOS app](clients/ios/README.md)

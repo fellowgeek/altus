@@ -1,49 +1,40 @@
-# Development reference
+# Altus developer reference
 
-Run commands from the checkout root unless a command changes directories.
+The browser, Mac, and mobile clients share the cloud API under `/api/v1`. Run shell commands below from the checkout root. [System architecture](../ARCHITECTURE.md) · [Framework internals](DOCUMENTATION.md)
 
-## RESTful API Reference
+## Sign in and make a request
 
-All API endpoints return standardized JSON payloads:
+1. Fetch `GET /api/v1/auth/csrfToken`. Keep the session cookie and read `data.csrf_token` from the JSON response.
+2. Send `POST /api/v1/auth/login` with JSON fields `username` and `password`, the cookie, and an `X-CSRF-Token` header. Keep the replacement cookie and token returned by authentication.
+3. If `data.totp_required` is true, send the six-digit `code` to `POST /api/v1/auth/verify` in the same session. Keep the updated credentials. Use the current CSRF token for every cookie-authenticated mutation, including logout.
+4. Request `GET /api/v1/folders?parent_id=0` and `GET /api/v1/files?folder_id=0` to list the library root. Read `data.folders` and `data.files` respectively.
 
-```json
-{
-  "data": {},
-  "errors": [],
-  "success": true
-}
-```
+JSON responses include `success`, `data`, and `errors`. Successful stream, thumbnail, download, and ZIP requests return binary bodies. Cloud operations require an account with permission level 2 or 1. [Authentication controller](../public/app/controllers/cCloudAuth.php) · [Working HTTP examples](../private/hurl/test_cloud_passes.hurl)
 
-### Endpoints (`/api/v1`)
+## Cloud endpoints
 
-| Endpoint | Method | Auth Level | Description |
-| :--- | :---: | :---: | :--- |
-| `/api/v1/auth/login` | `POST` | Public | Authenticate user with username & password. |
-| `/api/v1/auth/verify` | `POST` | Public | Verify 6-digit TOTP code to complete 2FA login. |
-| `/api/v1/auth/logout` | `POST` | Public | Destroy active session. |
-| `/api/v1/auth/me` | `GET` | `<= 2` | Retrieve current authenticated user profile & storage usage. |
-| `/api/v1/user/password` | `POST` | `<= 2` | Update account password (requires current password). |
-| `/api/v1/user/totp/setup` | `POST` | `<= 2` | Generate TOTP secret and `otpauth://` provisioning URI. |
-| `/api/v1/user/totp/verify` | `POST` | `<= 2` | Verify TOTP code and activate 2FA on the account. |
-| `/api/v1/user/totp/disable` | `POST` | `<= 2` | Disable TOTP 2FA (requires password confirmation). |
-| `/api/v1/sync` | `POST` | `<= 2` | Run Disk-to-DB Quick Sync reconciliation scan. |
-| `/api/v1/folders` | `GET` | `<= 2` | List folders (`parent_id`, `favorites`, `tree`, `sort`). |
-| `/api/v1/folders` | `POST` | `<= 2` | Create a new physical directory and `Folders` DB record. |
-| `/api/v1/folders/:id` | `PUT` | `<= 2` | Rename, recolor, or move a folder with recursive child cascading. |
-| `/api/v1/folders/:id` | `DELETE` | `<= 2` | Delete a folder and all nested contents from disk and DB. |
-| `/api/v1/folders/:id/favorite` | `POST` | `<= 2` | Toggle favorite status (`{"is_favorite": true\|false}`). |
-| `/api/v1/files` | `GET` | `<= 2` | List files (`folder_id`, `search`, `favorites`, `sort`). |
-| `/api/v1/files/upload` | `POST` | `<= 2` | Multipart file upload to target folder with collision mode. |
-| `/api/v1/files/:id` | `PUT` | `<= 2` | Rename or move a file on disk and in SQLite. |
-| `/api/v1/files/:id` | `DELETE` | `<= 2` | Delete a file from disk and SQLite. |
-| `/api/v1/files/:id/favorite` | `POST` | `<= 2` | Toggle favorite status (`{"is_favorite": true\|false}`). |
-| `/api/v1/files/:id/stream` | `GET` | `<= 2` | Stream file inline with RFC 7233 HTTP 206 Byte-Range support. |
-| `/api/v1/files/:id/download` | `GET` | `<= 2` | Download single file as attachment (`Content-Disposition`). |
-| `/api/v1/stream/batchDownload` | `GET` | `<= 2` | Stream an on-the-fly `.zip` archive of multiple files/folders. |
+Paths in this table are relative to `/api/v1`. Replace `:id` with the numeric item ID.
 
----
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/auth/me` | Read the signed-in profile and two-factor status. |
+| POST | `/auth/logout` | End the session. |
+| POST | `/user/password` | Change the password using `current_password` and `new_password`. |
+| POST | `/user/totp/setup`, `/user/totp/verify`, `/user/totp/disable` | Start enrollment, confirm a code, or disable two-factor sign-in with the account password. |
+| GET | `/folders`, `/files` | List by `parent_id` or `folder_id`. Both accept `favorites=1` and `sort`. Use `/folders?all=1` for the whole folder tree. |
+| GET | `/files/search?q=…`, `/files/storageUsage` | Search file and folder names across the library, or read storage usage. |
+| POST | `/folders` | Create a directory with `name` and optional `parent_id` and `color`. |
+| POST | `/files/upload` | Send multipart `file`, optional `folder_id`, and a collision policy in `conflict` (`keep_both`, `overwrite`, or `cancel`). |
+| PUT | `/folders/:id`, `/files/:id` | Rename, move, or change an item’s favorite flag with `{"is_favorite":1}` or `{"is_favorite":0}`. Folders also accept a color. |
+| DELETE | `/folders/:id`, `/files/:id` | Remove the item from storage. A folder deletion includes its contents. |
+| GET | `/files/:id/stream`, `/files/:id/thumb`, `/files/:id/download` | Preview a file, request an image thumbnail, or download an attachment. |
+| GET | `/stream/batchDownload?file_ids=1,2` | Download selected files in a ZIP archive. |
+| POST | `/sync` | Reconcile host-side storage changes with the file index. |
+| GET | `/desktop/` | Read a page of journal entries using `after` and optional `until`, or use `revision_only=1` to check for changes. |
 
-## Testing
+The [route table](../public/routes.php) maps these paths to their controllers. See [desktop synchronization](../ARCHITECTURE.md#mac-sync) for cursor checks and session renewal.
+
+## Server tests
 
 Install Docker and [Hurl](https://hurl.dev/) on your development
 machine, start Docker, and run from the checkout root:
@@ -84,5 +75,20 @@ private/setup/test-native.sh 24.04 8.4 --add-php-ppa
 Additional isolated security tests are described in
 [private/security/README.md](../private/security/README.md).
 
+## Apple client builds and tests
 
-See [architecture](../ARCHITECTURE.md), [design](../DESIGN.md), and the [framework reference](DOCUMENTATION.md) for implementation details.
+**Mac.** Xcode supports interactive development. For an ad-hoc universal build you can run on your own Mac, use the following commands. The resulting app runs in the menu bar. [Mac setup and Keychain access](../clients/macos/README.md)
+
+```sh
+xcodebuild -project clients/macos/AltusMac.xcodeproj -scheme AltusMac \
+  -configuration Release -derivedDataPath clients/macos/build \
+  ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- build
+codesign --verify --strict --deep clients/macos/build/Build/Products/Release/Altus.app
+open clients/macos/build/Build/Products/Release/Altus.app
+```
+
+For public distribution outside the Mac App Store, archive with the distributor’s Developer ID Application identity and notarize the signed build.
+
+Run `clients/macos/Tests/integration.sh` on a Mac with Xcode, Python 3, PHP 8.4 or newer, and the server’s Composer dependencies installed in `public/vendor/`. It exercises a temporary server and sync folders, including token renewal, moves, deletes, conflicts, and receive-only behavior.
+
+**iPhone and iPad.** Select an iOS 17 or later simulator in the **Altus** scheme and choose **Product → Test**. Keep Xcode’s normal simulator signing enabled so the app receives its shared App Group entitlement. The tests cover the bundled interface, restored audio playback, offline downloads, scanned PDFs, and Share Extension staging. To check offline use interactively, star a folder, wait for **Available offline**, disconnect the simulator from your test server, and open a downloaded file from Favorites. [iOS setup and signing](../clients/ios/README.md) · [Test cases](../clients/ios/Tests/OfflineLibraryTests.swift)

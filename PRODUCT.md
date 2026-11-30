@@ -1,26 +1,26 @@
-# Product
+# Altus product conventions
 
 <!-- impeccable:product-schema 1 -->
 
 ## Platform
 
-web
+The responsive web client is the primary interface for a self-hosted personal library. Companion apps bring the same files to a Finder folder on Mac and to iPhone and iPad, including offline Favorites on mobile. [Client guides](README.md#connect-your-devices)
 
 ## Stack
 
-ohCRUD PHP microframework, SQLite 3, Semantic HTML5, Vanilla CSS3, modern Vanilla ES6+, Google Material Symbols
+The server uses PHP, ohCRUD, and SQLite. The cloud browser uses semantic HTML, vanilla CSS and JavaScript, and self-hosted Material Symbols. The Mac app is native Swift. The iOS app combines bundled web assets with Swift for system integrations.
 
 ## Users
 
-Self-hosters, privacy-conscious individuals, and personal cloud operators managing their personal file libraries, documents, photos, media collections, and archives.
+Altus is for people who want to keep a personal collection of documents, photos, or media on a computer they control. Operators may import existing directories directly or connect more than one device to the same library.
 
 ## Product Purpose
 
-Altus is a fast, lightweight, single-user personal cloud storage system modeled after core file-management features of Google Drive and Nextcloud, providing frictionless disk-to-database synchronization, direct physical filesystem parity, instant search, responsive folder browsing, media streaming, and inline file previews without framework bloat.
+Let someone find, open, and organize a file from any connected client while keeping its name and folder structure usable on the server. Every cloud-enabled account on a server shares that file tree. Credentials and two-factor settings belong to each account.
 
 ## Positioning
 
-Direct Physical Filesystem Storage with sub-second disk-to-DB reconciliation ("Quick Sync"). Files and directories in storage directly mirror their actual names and hierarchy on host disk without obfuscated hashes or synthetic folder UUIDs, coupled with zero-framework Vanilla frontend craft.
+Quick Sync indexes changes made directly on disk. The desktop client synchronizes a complete folder, while the mobile client downloads selected Favorites for offline use. [Architecture](ARCHITECTURE.md)
 
 ## Mode
 
@@ -28,7 +28,6 @@ Operate
 
 ## Confirmed Conventions & Constraints
 
-- Zero third-party UI frameworks (pure Semantic HTML5, Vanilla CSS3, modern Vanilla ES6+; no React, Vue, Tailwind, or Bootstrap).
-- Exclusively Google Material Symbols / Material Icons for iconography.
-- Persistent desktop sidebar with storage quota and navigation, collapsing to mobile off-canvas drawer on viewports < 1024px.
-- High-contrast, scan-friendly data tables and grid cards adhering to Impeccable Operate guidelines.
+- Keep file actions easy to scan in either the table or grid view.
+- Use a persistent sidebar on large screens and a drawer on small screens. Show storage usage alongside navigation.
+- Use CSS custom properties for light and dark appearances, selectable accents, and feedback. Keep Material Symbols consistent across the web interface. [Design system](DESIGN.md)

@@ -1,95 +1,20 @@
-# Theming System
+# Landing page and cloud themes
 
-ohCRUD features a flexible theming system that allows you to control the look and feel of your application.
+The landing page and the signed-in file browser use different templates. Choose the one that owns the screen you want to change.
 
-## Directory Structure
+| Screen | Template | How it is rendered |
+| --- | --- | --- |
+| Public landing page at `/` | [altus-site](../public/themes/altus-site/index.html) | The CMS inserts content from SQLite into the selected theme and layout. |
+| File browser at `/cloud/` | [altus](../public/themes/altus/index.html) | The cloud controller serves the app shell and injects the current session state. |
+| CMS editor, tables, and logs | [admin](../public/themes/admin) | The CMS chooses a layout for the requested admin action. |
+| iPhone and iPad | [bundled mobile interface](../clients/ios/Altus/www) | Xcode packages the mobile assets in the app. |
 
-Themes are located in the `public/themes/` directory. Each subdirectory inside `public/themes/` represents a theme.
+## Change the public page
 
-```
-public/
-└── themes/
-    ├── admin/      # The default admin theme
-    │   ├── edit.html
-    │   ├── login.html
-    │   └── ...
-    └── focus/      # An example public-facing theme
-        ├── default.html
-        └── home.html
-```
+To change text or images on a running site, sign in as an administrator and open `/?action=edit`. The `Pages` row selects the theme and layout. The supplied settings default to theme `altus-site` and layout `index`. To change the HTML around the content, edit the theme’s `index.html`. The [landing page seed](../private/cms/landing.html) supplies the initial content for new Ubuntu installs. [CMS administration](Admin.md) · [Reinstall the seed](operations.md#cms-landing-page)
 
-Each theme directory contains one or more layout files (typically `.html` files).
+The CMS replaces `{{CMS:TITLE}}` and `{{CMS:CONTENT}}` with the page title and rendered body, and processes asset tags such as `{{CMS:STYLESHEET}}` and `{{CMS:JAVASCRIPT}}`. Keep theme assets alongside their layout. [CMS rendering](../public/app/controllers/cCMS.php)
 
-## How it Works
+## Change the file browser
 
-1.  **Theme and Layout Selection**: For any given page requested through the CMS, the theme and layout are determined by the `THEME` and `LAYOUT` values stored for that page in the `Pages` database table. If a page does not have a specific theme or layout defined, the defaults specified by the `__OHCRUD_CMS_DEFAULT_THEME__` and `__OHCRUD_CMS_DEFAULT_LAYOUT__` constants are used.
-
-2.  **Admin Theme**: The admin panel uses its own theme and layout, defined by `__OHCRUD_CMS_ADMIN_THEME__` and `__OHCRUD_CMS_ADMIN_LAYOUT__`.
-
-3.  **Rendering Process**: The `cCMS` controller handles the rendering. The `processTheme()` method is responsible for:
-    *   Loading the appropriate theme and layout file.
-    *   Replacing placeholders within the layout file with dynamic content.
-    *   Processing any components or embedded content within the theme file itself.
-    *   Managing CSS and JavaScript assets.
-
-## Layout Files and Placeholders
-
-Layout files are simple HTML files that contain placeholders. These placeholders are replaced with actual content during the rendering process.
-
-Here are some of the most common placeholders:
-
-| Placeholder | Description |
-| --- | --- |
-| `{{CMS:CONTENT}}` | The main content of the page. |
-| `{{CMS:CONTENT-TEXT}}` | The raw, un-processed text content of the page. |
-| `{{CMS:TITLE}}` | The title of the page. |
-| `{{CMS:META}}` | Meta tags for the page. |
-| `{{CMS:STYLESHEET}}` | CSS `<link>` tags. |
-| `{{CMS:JAVASCRIPT}}` | JavaScript `<script>` tags. |
-| `{{CMS:OHCRUD}}` | The ohCRUD footer. |
-| `{{CMS:APP}}` | The application name. |
-| `{{CMS:SITE}}` | The site name. |
-| `{{CMS:PATH}}` | The current URL path. |
-
-### Example Layout (`default.html`)
-
-```html
-<!DOCTYPE html>
-<html>
-<head>
-    <title>{{CMS:TITLE}} - {{CMS:APP}}</title>
-    {{CMS:META}}
-    {{CMS:STYLESHEET}}
-</head>
-<body>
-    <header>
-        <h1>{{CMS:TITLE}}</h1>
-    </header>
-    <main>
-        {{CMS:CONTENT}}
-    </main>
-    <footer>
-        {{CMS:OHCRUD}}
-    </footer>
-    {{CMS:JAVASCRIPT}}
-</body>
-</html>
-```
-
-## Asset Management
-
-The theming system automatically handles paths for your assets (CSS, JS, images). When you use a relative path in an `href` or `src` attribute within your layout file, ohCRUD will prepend the path to the current theme directory.
-
-For example, if you are using the `focus` theme and you have this in your layout:
-
-```html
-<img src="assets/img/logo.png">
-```
-
-It will be rendered as:
-
-```html
-<img src="/themes/focus/assets/img/logo.png">
-```
-
-The system also supports optional minification for CSS and JS files, which can be enabled in your `settings.php` file with `__OHCRUD_CMS_MINIFY_CSS__` and `__OHCRUD_CMS_MINIFY_JS__`.
+The browser uses semantic HTML, plain JavaScript, and CSS custom properties for its light and dark themes. The cloud controller adds file modification times to the main CSS and JavaScript URLs so a new version is fetched after an edit. [Cloud shell controller](../public/app/controllers/cApp.php) · [Design system](../DESIGN.md) · [Product conventions](../PRODUCT.md)

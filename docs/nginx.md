@@ -1,6 +1,6 @@
 # Nginx and HTTPS
 
-Run these commands in your server's SSH terminal, from the Altus checkout.
+Complete the [Ubuntu installation](install.md#ubuntu-server-installation), then run these commands in the same SSH terminal from the Altus checkout.
 Setup does not install or enable an Nginx site. If Nginx is missing:
 
 ```bash
@@ -11,8 +11,12 @@ Start with [private/nginx.native.conf](../private/nginx.native.conf). Copy it to
 local working file and edit that copy:
 
 ```bash
-cp private/nginx.native.conf var/altus.nginx.conf
+site_config="$(mktemp)"
+cp private/nginx.native.conf "$site_config"
+nano "$site_config"
 ```
+
+Keep the shell open so `$site_config` identifies the same working file when you enable the site. Use your preferred text editor if `nano` is unavailable.
 
 Replace `@ALTUS_ROOT@` with the **absolute checkout directory**, printed by
 `pwd -P`; keep `/public` on the end of its `root` directive. Replace `@HOSTNAME@`
@@ -97,7 +101,7 @@ hostname that fits the existing listeners. Do not remove other sites or add
 If `altus` is a **new, unused site name**, install and enable it:
 
 ```bash
-sudo install -m 0644 var/altus.nginx.conf /etc/nginx/sites-available/altus
+sudo install -m 0644 "$site_config" /etc/nginx/sites-available/altus
 sudo ln -s /etc/nginx/sites-available/altus /etc/nginx/sites-enabled/altus
 sudo nginx -t
 ```

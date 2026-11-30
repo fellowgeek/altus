@@ -24,8 +24,20 @@ Use your original PHP version and package options on reruns. Setup can link an
 empty `storage/` or one containing only `.gitkeep`. It refuses to replace populated
 storage or a symlink pointing elsewhere. Existing target files keep their owners;
 setup grants the `altus` account access through ACLs. Storage must support ACLs.
-Run **Sync Files** after importing files. Copy tools that retain restrictive
+Choose **Quick Sync** in the web sidebar after importing files. Copy tools that retain restrictive
 permissions may require ACL repairs before PHP can read imported files.
+
+For a scripted import, run the same scan on the server after the copy completes.
+From a Docker Compose checkout:
+
+```sh
+docker compose exec -T --user www-data php php /app/index.php "/api/v1/sync/"
+```
+
+On a native install, run `sudo -u altus php8.5 public/index.php "/api/v1/sync/"`,
+substituting the installed PHP version. Confirm the storage disk is mounted before
+scanning. Entries missing on disk become inactive in the index and those changes
+can propagate to synced Macs.
 
 For populated storage, stop writes, back it up, copy to the mounted disk, verify
 the copy, then arrange the `storage/` symlink yourself. Do not delete the original
@@ -34,7 +46,7 @@ pointing to the resolved storage directory, so PHP cannot start without the moun
 A symlink alone does not ensure the disk is mounted. Keep SQLite on local disk,
 not SMB/NFS.
 
-For Docker-to-native migration, stop the old instance and back it up. Copy its
+For Docker-to-native migration, take a [Docker backup](#docker-backup) and keep the old instance stopped. Copy the consistent
 `data.sqlite3` to `var/data.sqlite3`, adapt configuration using
 `public/settings.sample.php`, and move/link storage. **Preserve the original
 32-character settings secret**, which protects password verification, tokens, and
@@ -45,7 +57,13 @@ do not let setup silently replace it.
 
 ## Backups and updates
 
-Pause uploads, sync, and other writes during a backup. Native database backup:
+A recoverable library needs the SQLite database, its matching `public/settings.php`,
+the contents of `storage/`, and CMS uploads in `public/global/files/` if used.
+Pause uploads, desktop sync, scheduled scans, and other writes while taking this set.
+
+### Native Ubuntu backup
+
+Run from the checkout root:
 
 ```bash
 BACKUP_DIR="var/backups/$(date +%Y%m%d-%H%M%S)"
@@ -54,12 +72,40 @@ sudo -u altus sqlite3 var/data.sqlite3 ".backup '$BACKUP_DIR/data.sqlite3'"
 sudo install -m 0600 public/settings.php "$BACKUP_DIR/settings.php"
 ```
 
-Also copy `storage/` contents (follow its target if symlinked) and
-`public/global/files/` into your protected backup location. Keep an off-server
-copy. The SQLite command above takes a consistent database snapshot; do not copy
-a live SQLite file blindly. For Docker, stop the stack with `docker compose down`
-first, then copy `data.sqlite3`, any SQLite sidecar files, matching settings, and
-the same file directories before starting it again. Test restores separately.
+Copy the file directories into the same protected backup, following the target
+of `storage/` if it is a symlink. Move a copy off the server.
+
+### Docker backup
+
+Stop the app containers while keeping them available to copy from. The PHP
+container holds SQLite’s working directory. Copying that directory also captures
+any database sidecar files present at shutdown.
+
+```sh
+docker compose stop web php
+backup_dir="$(mktemp -d ../altus-backup.XXXXXXXX)"
+mkdir "$backup_dir/database"
+docker compose cp php:/data/. "$backup_dir/database/"
+cp -p public/settings.php "$backup_dir/settings.php"
+cp -Rp storage/. "$backup_dir/storage"
+if [ -d public/global/files ]; then
+  cp -Rp public/global/files "$backup_dir/cms-files"
+fi
+```
+
+Check that the backup contains `database/data.sqlite3`, settings, and your files.
+Use an account with read access to all the source files. After the copy completes,
+run `docker compose start php web`. Keep a protected copy off the server.
+
+### Restore and update
+
+Test a restore in a separate checkout with its own storage, database, and hostname.
+Restore the saved settings and file tree together. Place the database in
+`var/data.sqlite3` for native Ubuntu or `data.sqlite3` for Docker. If the backup
+includes journal or WAL files, use SQLite on the backup copy to make a consistent
+standalone snapshot before placing it in the new installation. Restore CMS uploads
+to `public/global/files/`. Sign in through a browser and open a known file before
+connecting any sync clients.
 
 After a backup and review of release-specific migration instructions:
 
@@ -109,7 +155,7 @@ sudo -u altus python3 private/cms/install-landing.py --database var/data.sqlite3
 ```
 
 For local Docker development, run `python3 private/cms/install-landing.py` on the
-host after the first app visit has created the tables. The helper also saves a
+host after visiting the CMS landing page at `/` to initialize its tables. The helper also saves a
 database backup under `logs/` (native: `var/log/`). Do not rerun it after editing
 the landing page unless you intend to replace that content. If CMS caching is
 enabled, clear `cCMS:/` or wait for its cache duration to expire.

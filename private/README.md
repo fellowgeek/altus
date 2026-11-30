@@ -1,23 +1,11 @@
-### Generate a Self-Signed SSL Certificate
+# Server setup and verification files
 
-1. Install **mkcert** and generate the certificate files in this directory:
+This directory contains the server configuration, CMS seed, and test fixtures. Run setup and test commands from the repository root.
 
-```language-bash
-brew install mkcert
-mkcert -install -key-file key.pem -cert-file cert.pem altus.test "*.altus.test" localhost 127.0.0.1 ::1
-```
-
-2. Update your hosts file to point `altus.test` to `127.0.0.1`:
-
-```language-bash
-sudo sh -c 'echo "127.0.0.1 altus.test" >> /etc/hosts'
-```
-
-### Run the Hurl Tests
-
-Make the test script executable and run it:
-
-```language-bash
-chmod +x test.sh
-./test.sh
-```
+| Task | Instructions |
+| --- | --- |
+| Generate local certificates and start Docker | [Local Docker installation](../docs/install.md#local-development-with-docker) |
+| Install on Ubuntu and configure the web server | [Ubuntu installation](../docs/install.md#ubuntu-server-installation) · [Nginx and HTTPS](../docs/nginx.md) |
+| Restore the supplied CMS landing page | [Landing page import](../docs/operations.md#cms-landing-page) |
+| Run the disposable HTTP or installer test suites | [Server tests](../docs/development.md#server-tests) |
+| Run focused authentication, storage, and streaming checks | [Security regression checks](security/README.md) |
