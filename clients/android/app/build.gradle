@@ -1,0 +1,65 @@
+plugins { id 'com.android.application' version '9.2.1' }
+
+android {
+    namespace 'cloud.altus.android'
+    compileSdk { version = release(37) }
+    defaultConfig {
+        applicationId 'cloud.altus.android'
+        minSdk 28
+        targetSdk 37
+        versionCode 1
+        versionName '0.1.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    buildFeatures { buildConfig = true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Package the same library UI as the Apple apps. Android supplies the transport,
+// bundled font URL and platform-specific integration script.
+def generatedAssets = layout.buildDirectory.dir('generated/mobileAssets')
+def mobileAssets = tasks.register('bundleMobileAssets', Sync) {
+    def privacySource = file('../../../www/privacy.html')
+    inputs.file(privacySource)
+    def section = privacySource.getText('UTF-8') =~ /(?s)<section id="android"[^>]*>(.*?)<\/section>/
+    if (!section.find()) throw new GradleException("Missing Android privacy statement in www/privacy.html")
+    def privacyDialog = '<dialog id="androidPrivacy" aria-labelledby="android-privacy-title">' +
+        section.group(1) + '<form method="dialog"><button class="btn-primary">Close</button></form></dialog>'
+    def shell = file('../../ios/Altus/www/index.html').getText('UTF-8')
+    def scripts = (shell =~ /(?s)<script>(.*?)<\/script>/).collect { match ->
+        def hash = java.security.MessageDigest.getInstance('SHA-256').digest(match[1].getBytes('UTF-8')).encodeBase64()
+        "'sha256-${hash}'"
+    }.join(' ')
+    def policy = "default-src 'none'; script-src 'self' ${scripts}; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-src 'none'"
+    from('../../ios/Altus/www') {
+        exclude 'enClose.js', '**/.DS_Store'
+        filesMatching('index.html') {
+            filter { it.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + policy + '">')
+                .replace('altus-font://bundle/', 'assets/fonts/')
+                .replace('src="enClose.js"', 'src="android.js?v=2"')
+                .replace('</body>', privacyDialog + '</body>')
+                .replace('href="https://example.com">Privacy policy', 'href="#androidPrivacy">Privacy policy')
+                .replace('</head>', '<link rel="stylesheet" href="android.css?v=2"></head>') }
+        }
+        filesMatching('assets/css/altus.css') {
+            filter { it.replace('altus-font://bundle/', '../fonts/') }
+        }
+    }
+    into generatedAssets
+}
+
+android.sourceSets.main.assets.srcDir(generatedAssets.get().asFile)
+tasks.named('preBuild') { dependsOn mobileAssets }
+
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+}

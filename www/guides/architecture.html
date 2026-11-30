@@ -46,6 +46,7 @@
           <a href="#files-on-disk-and-in-sqlite">Files on disk and in SQLite</a>
           <a href="#desktop-sync">Desktop sync</a>
           <a href="#iphone-and-ipad">iPhone and iPad</a>
+          <a href="#android">Android</a>
         </nav>
         <article class="prose" id="article">
           <p>
@@ -58,7 +59,7 @@
           <pre><code class="language-mermaid">flowchart LR
     Web[Web browser] --&gt; HTTPS[Nginx]
     Desktop[Linux or Mac sync folder] --&gt; HTTPS
-    Mobile[iPhone or iPad] --&gt; HTTPS
+    Mobile[Android, iPhone or iPad] --&gt; HTTPS
     HTTPS --&gt; PHP[PHP-FPM and ohCRUD]
     PHP --&gt; DB[(SQLite index and change journal)]
     PHP --&gt; Disk[Storage directory]
@@ -185,6 +186,8 @@
             <a href="linux.html#recover">Recover a Linux sync folder</a>
           </p>
 
+          <h2 id="android">Android</h2>
+          <p>Gradle packages the shared mobile interface in the APK. A native bridge handles HTTPS, Keystore-backed sign-in, offline Favorites, camera capture, scanning, and Android file sharing. <a href="android.html">Android setup and platform differences</a></p>
           <h2 id="iphone-and-ipad">iPhone and iPad</h2>
 
           <p>

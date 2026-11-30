@@ -2,7 +2,7 @@
 
 ![Altus landing page with a blue sky, cloud backdrop, and an Open cloud button](docs/screenshots/landing-page.png)
 
-Altus is a personal file library you host on your own computer or server. Upload a photo in the browser, open it from a synced folder on Linux or Mac, or keep a favorite album on your iPhone for a trip. On the server, your files keep their original names and folder structure.
+Altus is a personal file library you host on your own computer or server. Upload a photo in the browser, open it from a synced folder on Linux or Mac, or keep a favorite album on your phone for a trip. On the server, your files keep their original names and folder structure.
 
 **One server holds one library.** Accounts have separate passwords and two-factor settings. Everyone with cloud access sees the same files, and an edit or deletion affects every connected client.
 
@@ -29,8 +29,9 @@ Already have files on the server? Copy them into `storage/` and choose **Quick S
 | Mac | Keep a Finder folder in sync in two-way or receive-only mode. | [Build the menu bar app and connect a folder](clients/macos/README.md) |
 | Linux | Sync a local folder in two-way or receive-only mode from a native desktop app. | [Install the Linux package and connect a folder](clients/linux/README.md) |
 | iPhone and iPad | Save Favorites offline, scan documents, and send files to Altus from the Share Sheet. | [Run the iOS app and connect your device](clients/ios/README.md) |
+| Android phones and tablets | Browse, save Favorites offline, scan PDFs, and share files between apps. | [Build in Android Studio and connect your device](clients/android/README.md) |
 
-Both Apple clients are available from source today. A signed Mac download and an iPhone and iPad App Store release are planned. An Android app is also planned.
+Both Apple clients are available from source today. A signed Mac download and an iPhone and iPad App Store release are planned. Android is available from source.
 
 ## Go further
 

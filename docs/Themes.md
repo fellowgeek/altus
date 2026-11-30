@@ -8,6 +8,7 @@ The landing page and the signed-in file browser use different templates. Choose 
 | File browser at `/cloud/` | [altus](../public/themes/altus/index.html) | The cloud controller serves the app shell and injects the current session state. |
 | CMS editor, tables, and logs | [admin](../public/themes/admin) | The CMS chooses a layout for the requested admin action. |
 | iPhone and iPad | [bundled mobile interface](../clients/ios/Altus/www) | Xcode packages the mobile assets in the app. |
+| Android | [mobile UI and Android overrides](../clients/android/app/src/main/assets) | Gradle packages the shared mobile UI, bundled font, and Android integration. |
 
 ## Change the public page
 

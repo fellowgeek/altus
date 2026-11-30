@@ -24,7 +24,8 @@
         reject(new Error('The server took too long to respond.'));
       }, 90000);
       pending.set(id, { resolve, reject, timer });
-      enClose({ nativeCall: 'altusRequest', data: { id, action, payload: JSON.stringify(payload) } });
+      if (window.AltusAndroid) window.AltusAndroid.postMessage(JSON.stringify({ id, action, payload }));
+      else enClose({ nativeCall: 'altusRequest', data: { id, action, payload: JSON.stringify(payload) } });
     });
   }
 
@@ -346,10 +347,10 @@
       catch (error) { window.Altus.showToast(error.message, 'error'); }
     },
     async request(path, options) {
-      if (offline && options.method !== 'GET' && !path.endsWith('/auth/logout')) {
+      if (offline && (options.method || 'GET') !== 'GET' && !path.endsWith('/auth/logout')) {
         throw new Error('Reconnect to change your library.');
       }
-      if (offline && options.method === 'GET') {
+      if (offline && (options.method || 'GET') === 'GET') {
         return Response.json({ success: true, data: offlineResponse(path) });
       }
       const result = await call('api', { path, method: options.method || 'GET', body: options.body });

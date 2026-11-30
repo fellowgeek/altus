@@ -24,7 +24,7 @@ Use the MCP Memory server with the current checkout as the project root and name
 Consult the Impeccable skill, [design system](DESIGN.md), and [product conventions](PRODUCT.md) before changing UI components, styles, or interactions.
 
 - Use semantic HTML, vanilla CSS and JavaScript, and the existing Material Symbols icon set. Keep the web interface free of third-party UI frameworks.
-- Edit the [cloud shell](public/themes/altus/index.html), [CSS](public/themes/altus/assets/css/altus.css), and [JavaScript](public/themes/altus/assets/js/altus.js) together as needed. The [iOS bundle](clients/ios/Altus/www) has its own copies of interface assets.
+- Edit the [cloud shell](public/themes/altus/index.html), [CSS](public/themes/altus/assets/css/altus.css), and [JavaScript](public/themes/altus/assets/js/altus.js) together as needed. The [mobile bundle](clients/ios/Altus/www) has its own copies of interface assets. Xcode and the [Android build](clients/android/app/build.gradle) package that bundle.
 - Update cache-buster query parameters when changing CSS or JavaScript. The server also stamps the main web assets using their modification times.
 - Verify light and dark themes, the responsive navigation, and touch targets of at least 48 × 48 CSS pixels on mobile viewports below 768 pixels.
 
