@@ -25,6 +25,7 @@
 		B00000000000000000000010 /* AltusShare.appex in Embed Share Extension */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002 /* AltusShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B18000000000000000000002 /* Share/PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = B18000000000000000000001 /* Share/PrivacyInfo.xcprivacy */; };
 		C10000000000000000000007 /* Tests/OfflineLibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000008 /* Tests/OfflineLibraryTests.swift */; };
+		D824751BA85140118DB69939 /* Tests/AuthenticationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C9C130FD764161BA2F278E /* Tests/AuthenticationTests.swift */; };
 		E213D2752E512CBE00EC4E73 /* Logger.swift in Sources */ = {isa = PBXBuildFile; fileRef = E213D2742E512CBE00EC4E73 /* Logger.swift */; };
 		E23D1DB12D0B041F0035B2EA /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E23D1DB02D0B041F0035B2EA /* SceneDelegate.swift */; };
 		E277752A2D0BDEF600E5047D /* ExternalDisplayViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E27775292D0BDEF600E5047D /* ExternalDisplayViewController.swift */; };
@@ -82,6 +83,7 @@
 		B18000000000000000000001 /* Share/PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Share/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		C10000000000000000000002 /* AltusTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = AltusTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		C10000000000000000000008 /* Tests/OfflineLibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/OfflineLibraryTests.swift; sourceTree = SOURCE_ROOT; };
+		83C9C130FD764161BA2F278E /* Tests/AuthenticationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/AuthenticationTests.swift; sourceTree = SOURCE_ROOT; };
 		E213D2742E512CBE00EC4E73 /* Logger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logger.swift; sourceTree = "<group>"; };
 		E23D1DB02D0B041F0035B2EA /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		E27775292D0BDEF600E5047D /* ExternalDisplayViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalDisplayViewController.swift; sourceTree = "<group>"; };
@@ -102,6 +104,7 @@
 			isa = PBXGroup;
 			children = (
 				C10000000000000000000008 /* Tests/OfflineLibraryTests.swift */,
+				83C9C130FD764161BA2F278E /* Tests/AuthenticationTests.swift */,
 				B00000000000000000000009 /* Share/ShareController.swift */,
 				B18000000000000000000001 /* Share/PrivacyInfo.xcprivacy */,
 				9622CA14214867C4000FEAF1 /* Altus */,
@@ -289,6 +292,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C10000000000000000000007 /* Tests/OfflineLibraryTests.swift in Sources */,
+				D824751BA85140118DB69939 /* Tests/AuthenticationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -132,7 +132,7 @@ class cCloudAuth extends \ohCRUD\DB {
         $secret = !empty($row['TOKEN']) ? $this->decryptText($row['TOKEN']) : false;
         if (!$row || !is_string($secret) || strlen($secret) !== 40 || strlen($row['HASH'] ?? '') !== 40) {
             $this->data = null;
-            $this->error('This account needs an ohCRUD API token before pairing a Mac.', 409);
+            $this->error('This account needs an ohCRUD API token before pairing a device.', 409);
             return;
         }
         $this->includeOutputHeader('Cache-Control: no-store');

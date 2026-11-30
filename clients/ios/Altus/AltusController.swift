@@ -40,6 +40,9 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
             previewURL = nil
             try? FileManager.default.removeItem(at: exports)
         }
+        client.onAuthenticationExpired = { [weak self] in
+            self?.webView.evaluateJavaScript("if (window.Altus?.state.user) location.reload()")
+        }
         playback.changed = { [weak self] state in
             self?.webView.callAsyncJavaScript("window.AltusMobile?.audioState(state)", arguments: ["state": state], in: nil, in: .page) { _ in }
         }
@@ -228,7 +231,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                            data["user"] is LibraryRow, client.canOfferFaceID {
                             offerFaceID()
                         }
-                    } catch let error as URLError where [.notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .networkConnectionLost, .timedOut].contains(error.code) {
+                    } catch let error as URLError where [.notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .networkConnectionLost, .timedOut, .resourceUnavailable].contains(error.code) {
                         guard fields["method"] as? String == "GET", let library = client.library, let profile = client.profile else { throw error }
                         result = ["offline": library.snapshot, "user": profile]
                     }

@@ -33,22 +33,27 @@ private final class RedirectPolicy: NSObject, URLSessionTaskDelegate {
 @MainActor
 final class AltusSession {
     static let shared = AltusSession()
-    private(set) var server = UserDefaults.standard.url(forKey: "altus.server")
+    private(set) var server: URL?
+    private let defaults: UserDefaults
     private(set) var library: OfflineLibrary?
     private(set) var profile: LibraryRow?
     private var generation = UUID()
+    var onAuthenticationExpired: (() -> Void)?
     var onSignOut: (() -> Void)?
     var onSync: ((String) -> Void)?
     private var csrf = ""
     private let session: URLSession
     private var cookies: [HTTPCookie] = []
-    private let key: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "Altus authenticated session"
-    ]
+    private var apiToken: String?
+    private var renewal: Task<Void, Error>?
+    private let key: [String: Any]
+    private let biometricService: String
 
-    init() {
-        let configuration = URLSessionConfiguration.ephemeral
+    init(configuration: URLSessionConfiguration = .ephemeral, defaults: UserDefaults = .standard, servicePrefix: String = "Altus") {
+        self.defaults = defaults
+        server = defaults.url(forKey: "altus.server")
+        key = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: servicePrefix + " authenticated session"]
+        biometricService = servicePrefix + " Face ID session"
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         configuration.urlCache = nil
@@ -60,12 +65,12 @@ final class AltusSession {
     private var biometricContext: LAContext?
     private var biometricKey: [String: Any] {
         var query = key
-        query[kSecAttrService as String] = "Altus Face ID session"
+        query[kSecAttrService as String] = biometricService
         return query
     }
 
     var faceIDLocked: Bool {
-        UserDefaults.standard.string(forKey: faceIDLibraryKey) != nil && biometricContext == nil
+        defaults.string(forKey: faceIDLibraryKey) != nil && biometricContext == nil
     }
 
     var canOfferFaceID: Bool {
@@ -108,7 +113,7 @@ final class AltusSession {
             SecItemDelete(biometricKey as CFDictionary)
             throw MobileError.message("Could not finish enabling Face ID.")
         }
-        UserDefaults.standard.set(library.name, forKey: faceIDLibraryKey)
+        defaults.set(library.name, forKey: faceIDLibraryKey)
         biometricContext = context
     }
 
@@ -130,22 +135,34 @@ final class AltusSession {
         guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
               let data = item as? Data,
               let record = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              record["server"] as? String == server?.absoluteString,
-              let rows = record["cookies"] as? [[String: Any]] else {
+              record["server"] as? String == server?.absoluteString else {
+            throw MobileError.message("This saved session is unavailable. Sign in with your password.")
+        }
+        if let token = record["api_token"] as? String, token.utf8.count == 80, record["profile"] is LibraryRow {
+            apiToken = token
+        } else if let rows = record["cookies"] as? [[String: Any]] {
+            // Earlier versions saved only the server session. Honor it until the next interactive sign-in.
+            cookies = rows.compactMap { row in
+                HTTPCookie(properties: Dictionary(uniqueKeysWithValues: row.map { (HTTPCookiePropertyKey(rawValue: $0.key), $0.value) }))
+            }
+        } else {
             throw MobileError.message("This saved session is unavailable. Sign in with your password.")
         }
         profile = record["profile"] as? LibraryRow
         if let name = record["library"] as? String { library = try? OfflineLibrary(restoring: name) }
-        cookies = rows.compactMap { row in
-            HTTPCookie(properties: Dictionary(uniqueKeysWithValues: row.map { (HTTPCookiePropertyKey(rawValue: $0.key), $0.value) }))
-        }
     }
 
     private func sessionData() throws -> Data {
-        let rows = cookies.compactMap { cookie in cookie.properties.map {
-            Dictionary(uniqueKeysWithValues: $0.map { ($0.key.rawValue, $0.value) })
-        }}
-        return try PropertyListSerialization.data(fromPropertyList: ["server": server?.absoluteString ?? "", "cookies": rows, "profile": profile ?? [:], "library": library?.name ?? ""], format: .binary, options: 0)
+        let savedProfile = profile?.filter { !($0.value is NSNull) } ?? [:]
+        var record: LibraryRow = ["server": server?.absoluteString ?? "", "profile": savedProfile, "library": library?.name ?? ""]
+        if let apiToken {
+            record["api_token"] = apiToken
+        } else {
+            record["cookies"] = cookies.compactMap { cookie in cookie.properties.map {
+                Dictionary(uniqueKeysWithValues: $0.map { ($0.key.rawValue, $0.value) })
+            }}
+        }
+        return try PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0)
     }
 
     private func persist() throws {
@@ -181,17 +198,20 @@ final class AltusSession {
         }
         clearSession()
         server = url
-        UserDefaults.standard.set(url, forKey: "altus.server")
+        defaults.set(url, forKey: "altus.server")
     }
 
     func clearSession() {
         onSignOut?()
         generation = UUID()
-        if library == nil, let name = UserDefaults.standard.string(forKey: faceIDLibraryKey) {
+        renewal?.cancel()
+        renewal = nil
+        apiToken = nil
+        if library == nil, let name = defaults.string(forKey: faceIDLibraryKey) {
             (try? OfflineLibrary(restoring: name))?.purge()
         }
         SecItemDelete(biometricKey as CFDictionary)
-        UserDefaults.standard.removeObject(forKey: faceIDLibraryKey)
+        defaults.removeObject(forKey: faceIDLibraryKey)
         biometricContext?.invalidate()
         biometricContext = nil
         library?.purge()
@@ -200,6 +220,129 @@ final class AltusSession {
         cookies = []
         csrf = ""
         SecItemDelete(key as CFDictionary)
+    }
+
+    private var cookieHeader: String? { HTTPCookie.requestHeaderFields(with: cookies)["Cookie"] }
+
+    private func sessionRequest(_ base: URLRequest) -> URLRequest {
+        var request = base
+        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
+        if !["GET", "HEAD"].contains(base.httpMethod ?? "GET"), !csrf.isEmpty {
+            request.setValue(csrf, forHTTPHeaderField: "X-CSRF-Token")
+        }
+        return request
+    }
+
+    private func responseCookies(_ response: HTTPURLResponse) -> [HTTPCookie] {
+        guard let headers = response.allHeaderFields as? [String: String], let url = response.url else { return [] }
+        return HTTPCookie.cookies(withResponseHeaderFields: headers, for: url)
+    }
+
+    private struct SignInRequired: LocalizedError {
+        var errorDescription: String? { "Sign in to Altus again." }
+    }
+
+    private func expired() -> SignInRequired {
+        clearSession()
+        onAuthenticationExpired?()
+        return SignInRequired()
+    }
+
+    // All callers awaiting the same expired session share one token exchange.
+    private func renew() async throws {
+        if let renewal { return try await renewal.value }
+        guard let apiToken, let server, let owner = profile?["id"] as? Int else { throw expired() }
+        let scope = generation
+        let task = Task {
+            defer { if scope == generation { renewal = nil } }
+            var request = URLRequest(url: server.appendingPathComponent("api/v1/auth/login"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            request.setValue(apiToken, forHTTPHeaderField: "Token")
+            let (data, response) = try await session.data(for: request)
+            guard scope == generation else { throw CancellationError() }
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            let envelope = (try? JSONSerialization.jsonObject(with: data)) as? LibraryRow
+            if http.statusCode == 401, envelope?["success"] as? Bool == false { throw expired() }
+            let newCookies = responseCookies(http)
+            guard http.statusCode == 200, envelope?["success"] as? Bool == true,
+                  let fields = envelope?["data"] as? LibraryRow, let user = fields["user"] as? LibraryRow,
+                  let id = user["id"] as? Int, let freshCSRF = fields["csrf_token"] as? String, !freshCSRF.isEmpty,
+                  !newCookies.isEmpty else {
+                throw URLError(.resourceUnavailable)
+            }
+            guard id == owner else { throw expired() }
+            cookies = newCookies
+            csrf = freshCSRF
+        }
+        renewal = task
+        try await task.value
+    }
+
+    func prepareSession() async throws {
+        if let renewal { try await renewal.value }
+        else if apiToken != nil && cookies.isEmpty { try await renew() }
+    }
+
+    // The router can reject an expired cookie's CSRF header before it checks the account.
+    // Probe a forbidden mutation so permission errors do not trigger a replay.
+    func recoverSession(for request: URLRequest, status: Int) async throws -> Bool {
+        guard profile != nil, let server else { return false }
+        if status == 403 && !["GET", "HEAD"].contains(request.httpMethod ?? "GET") {
+            var probe = URLRequest(url: server.appendingPathComponent("api/v1/auth/me"))
+            probe.setValue(request.value(forHTTPHeaderField: "Cookie"), forHTTPHeaderField: "Cookie")
+            let scope = generation
+            let (_, response) = try await session.data(for: probe)
+            guard scope == generation else { throw CancellationError() }
+            guard (response as? HTTPURLResponse)?.statusCode == 401 else { return false }
+        } else if status != 401 { return false }
+        if request.value(forHTTPHeaderField: "Cookie") == cookieHeader || cookies.isEmpty {
+            try await renew()
+        }
+        return true
+    }
+
+    private func sendAuthenticated<T>(_ base: URLRequest, discard: (T) -> Void = { _ in },
+                                      send: (URLRequest) async throws -> (T, URLResponse)) async throws -> (T, URLResponse) {
+        let scope = generation
+        try await prepareSession()
+        for attempt in 0...1 {
+            guard scope == generation else { throw CancellationError() }
+            let request = sessionRequest(base)
+            let (value, response) = try await send(request)
+            do {
+                guard scope == generation else { throw CancellationError() }
+                if attempt == 0, let http = response as? HTTPURLResponse,
+                   try await recoverSession(for: request, status: http.statusCode) {
+                    discard(value)
+                    continue
+                }
+                return (value, response)
+            } catch {
+                discard(value)
+                throw error
+            }
+        }
+        throw URLError(.badServerResponse)
+    }
+
+    private func logout(_ base: URLRequest) {
+        var request = sessionRequest(base)
+        clearSession()
+        guard let cookie = request.value(forHTTPHeaderField: "Cookie"), !cookie.isEmpty else { return }
+        // Local sign-out takes effect immediately, even if the server is offline.
+        Task {
+            if request.value(forHTTPHeaderField: "X-CSRF-Token") == nil, let server = base.url?.deletingLastPathComponent() {
+                // Older Keychain records contain a cookie but no CSRF token.
+                var bootstrap = URLRequest(url: server.appendingPathComponent("csrfToken"))
+                bootstrap.setValue(cookie, forHTTPHeaderField: "Cookie")
+                guard let (data, _) = try? await session.data(for: bootstrap),
+                      let envelope = try? JSONSerialization.jsonObject(with: data) as? LibraryRow,
+                      let token = (envelope["data"] as? LibraryRow)?["csrf_token"] as? String else { return }
+                request.setValue(token, forHTTPHeaderField: "X-CSRF-Token")
+            }
+            _ = try? await session.data(for: request)
+        }
     }
 
     func api(_ payload: [String: Any]) async throws -> [String: Any] {
@@ -213,48 +356,85 @@ final class AltusSession {
         guard let url = destination.url, let method = payload["method"] as? String,
               ["GET","POST","PUT","DELETE"].contains(method) else { throw MobileError.message("Invalid request.") }
         if parts.path == "/api/v1/files/search", method != "GET" { throw MobileError.message("Invalid search request.") }
-        let logout = parts.path == "/api/v1/auth/logout"
-        defer { if logout { clearSession() } }
-        if method != "GET" && csrf.isEmpty {
-            _ = try await api(["path": "/api/v1/auth/csrfToken", "method": "GET"])
-        }
+        let scope = generation
+        let pairing = ["/api/v1/auth/login", "/api/v1/auth/verify"].contains(parts.path)
+        let bootstrap = parts.path == "/api/v1/auth/csrfToken"
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(csrf, forHTTPHeaderField: "X-CSRF-Token")
-        for (name, value) in HTTPCookie.requestHeaderFields(with: cookies) {
-            request.setValue(value, forHTTPHeaderField: name)
+        if parts.path == "/api/v1/auth/logout" {
+            guard method == "POST" else { throw MobileError.message("Invalid logout request.") }
+            logout(request)
+            return ["status": 200, "body": ["success": true, "data": ["logged_out": true]]]
+        }
+        if parts.path == "/api/v1/auth/me", profile == nil {
+            return ["status": 401, "body": ["success": false, "errors": ["Sign in to Altus again."]]]
+        }
+        if method != "GET", csrf.isEmpty, apiToken == nil, !bootstrap {
+            _ = try await api(["path": "/api/v1/auth/csrfToken", "method": "GET"])
+            guard scope == generation else { throw CancellationError() }
         }
         if let body = payload["body"] as? String {
             request.httpBody = Data(body.utf8)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let scope = generation
-        let (bytes, response) = try await session.data(for: request)
+        if pairing {
+            guard method == "POST", let body = request.httpBody,
+                  var fields = try JSONSerialization.jsonObject(with: body) as? LibraryRow else {
+                throw MobileError.message("Invalid sign-in request.")
+            }
+            fields["request_api_token"] = true
+            request.httpBody = try JSONSerialization.data(withJSONObject: fields)
+        }
+        let bytes: Data, response: URLResponse
+        do {
+            if pairing || bootstrap {
+                (bytes, response) = try await session.data(for: sessionRequest(request))
+            } else {
+                (bytes, response) = try await sendAuthenticated(request) { try await session.data(for: $0) }
+            }
+        } catch is SignInRequired {
+            return ["status": 401, "body": ["success": false, "errors": ["Sign in to Altus again."]]]
+        }
         guard scope == generation else { throw CancellationError() }
-        guard let http = response as? HTTPURLResponse,
-              let envelope = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] else {
+        guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        if parts.path == "/api/v1/auth/me", http.statusCode == 429 || (500..<600).contains(http.statusCode) {
+            throw URLError(.resourceUnavailable)
+        }
+        guard let envelope = try JSONSerialization.jsonObject(with: bytes) as? LibraryRow else {
             throw MobileError.message("The server returned an unexpected response.")
         }
-        let headers = http.allHeaderFields.reduce(into: [String: String]()) { result, entry in
-            if let value = entry.value as? String { result[String(describing: entry.key)] = value }
-        }
-        for cookie in HTTPCookie.cookies(withResponseHeaderFields: headers, for: url) {
-            cookies.removeAll { $0.name == cookie.name && $0.path == cookie.path }
-            if cookie.expiresDate.map({ $0 > Date() }) ?? true { cookies.append(cookie) }
-        }
-        var fields = envelope["data"] as? [String: Any] ?? [:]
-        if let token = fields.removeValue(forKey: "csrf_token") as? String { csrf = token }
-        if http.statusCode == 401 && parts.path != "/api/v1/auth/login" && parts.path != "/api/v1/auth/verify" { clearSession() }
-        if let user = fields["user"] as? LibraryRow, http.statusCode == 200 {
-            if library == nil || OfflineLibrary.integer(profile?["id"]) != OfflineLibrary.integer(user["id"]) {
-                library?.purge()
-                library = try OfflineLibrary()
+        var fields = envelope["data"] as? LibraryRow ?? [:]
+        let token = fields.removeValue(forKey: "api_token") as? String
+        let newCSRF = fields.removeValue(forKey: "csrf_token") as? String
+        if (pairing || bootstrap) && http.statusCode == 200 {
+            for cookie in responseCookies(http) {
+                cookies.removeAll { $0.name == cookie.name && $0.path == cookie.path }
+                if cookie.expiresDate.map({ $0 > Date() }) ?? true { cookies.append(cookie) }
             }
-            profile = user
-            try persist()
+            if let newCSRF { csrf = newCSRF }
+        }
+        if let user = fields["user"] as? LibraryRow, http.statusCode == 200 {
+            if pairing {
+                guard let token, token.utf8.count == 80, user["id"] is Int else {
+                    clearSession()
+                    throw MobileError.message("Update the Altus server to enable persistent sign-in.")
+                }
+                apiToken = token
+            }
+            do {
+                if library == nil || OfflineLibrary.integer(profile?["id"]) != OfflineLibrary.integer(user["id"]) {
+                    library?.purge()
+                    library = try OfflineLibrary()
+                }
+                profile = user
+                try persist()
+            } catch {
+                if pairing { clearSession() }
+                throw error
+            }
             scheduleFavorites(accountRefresh: parts.path == "/api/v1/auth/me")
-        } else if http.statusCode / 100 == 2, method != "GET", !logout, !parts.path.contains("/auth/") {
+        } else if http.statusCode / 100 == 2, method != "GET", !parts.path.contains("/auth/") {
             scheduleFavorites()
         }
         return ["status": http.statusCode, "body": ["data": fields, "success": envelope["success"] ?? false, "errors": envelope["errors"] ?? []]]
@@ -276,7 +456,7 @@ final class AltusSession {
 
     func upload(_ file: URL, folder: Int, progress: @escaping @Sendable (Double) -> Void) async throws {
         guard folder >= 0, let server, let scope = library else { throw MobileError.message("Sign in to upload files.") }
-        if csrf.isEmpty { _ = try await api(["path": "/api/v1/auth/csrfToken", "method": "GET"]) }
+        if csrf.isEmpty && apiToken == nil { _ = try await api(["path": "/api/v1/auth/csrfToken", "method": "GET"]) }
         let boundary = "Altus-" + UUID().uuidString
         let body = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: body) }
@@ -304,10 +484,10 @@ final class AltusSession {
         guard library === scope else { throw CancellationError() }
         var request = URLRequest(url: server.appendingPathComponent("api/v1/files/upload"))
         request.httpMethod = "POST"
-        request.allHTTPHeaderFields = HTTPCookie.requestHeaderFields(with: cookies)
-        request.setValue(csrf, forHTTPHeaderField: "X-CSRF-Token")
         request.setValue("multipart/form-data; boundary=" + boundary, forHTTPHeaderField: "Content-Type")
-        let (data, response) = try await session.upload(for: request, fromFile: body, delegate: RedirectPolicy(progress: progress))
+        let (data, response) = try await sendAuthenticated(request) {
+            try await session.upload(for: $0, fromFile: body, delegate: RedirectPolicy(progress: progress))
+        }
         guard library === scope else { throw CancellationError() }
         let envelope = try? JSONSerialization.jsonObject(with: data) as? LibraryRow
         guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status), envelope?["success"] as? Bool == true else {
@@ -316,11 +496,17 @@ final class AltusSession {
         scheduleFavorites()
     }
 
-    func audioAsset(_ id: Int, file: LibraryRow) throws -> AVURLAsset {
+    func audioAsset(_ id: Int, file: LibraryRow) async throws -> AVURLAsset {
         guard id > 0, let server, let library else { throw MobileError.message("Sign in to play audio.") }
         let suffix = (file["NAME"] as? NSString)?.pathExtension ?? ""
         let detected = UTType(mimeType: file["MIME_TYPE"] as? String ?? "")?.preferredFilenameExtension ?? ""
         if let local = try library.audioURL(id, extension: suffix.isEmpty ? detected : suffix) { return AVURLAsset(url: local) }
+        var probe = URLRequest(url: server.appendingPathComponent("api/v1/auth/me"))
+        probe.httpMethod = "HEAD"
+        let (_, response) = try await sendAuthenticated(probe) { try await session.data(for: $0) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200, self.library === library else {
+            throw MobileError.message("Could not authorize audio playback.")
+        }
         let url = server.appendingPathComponent("api/v1/files/" + String(id) + "/stream")
         return AVURLAsset(url: url, options: [AVURLAssetHTTPCookiesKey: cookies])
     }
@@ -333,9 +519,7 @@ final class AltusSession {
         } else {
             var components = URLComponents(url: server.appendingPathComponent("api/v1/files/\(id)/stream"), resolvingAgainstBaseURL: false)!
             components.queryItems = [URLQueryItem(name: "thumb", value: "1")]
-            var request = URLRequest(url: components.url!)
-            request.allHTTPHeaderFields = HTTPCookie.requestHeaderFields(with: cookies)
-            let (file, response) = try await session.download(for: request)
+            let (file, response) = try await downloadWithSession(components.url!)
             defer { try? FileManager.default.removeItem(at: file) }
             guard (response as? HTTPURLResponse)?.statusCode == 200, scope === library else { throw CancellationError() }
             source = CGImageSourceCreateWithURL(file as CFURL, nil)
@@ -351,9 +535,7 @@ final class AltusSession {
 
     func favoriteRequest(_ id: Int) throws -> URLRequest {
         guard id > 0, let server, library != nil else { throw MobileError.message("Sign in to download Favorites.") }
-        var request = URLRequest(url: server.appendingPathComponent("api/v1/files/\(id)/download"))
-        request.allHTTPHeaderFields = HTTPCookie.requestHeaderFields(with: cookies)
-        return request
+        return sessionRequest(URLRequest(url: server.appendingPathComponent("api/v1/files/\(id)/download")))
     }
 
     func download(_ id: Int, expectedSize: Int) async throws -> URL {
@@ -368,11 +550,15 @@ final class AltusSession {
         return try await downloadAttachment(url.url!, expectedSize: nil)
     }
 
+    private func downloadWithSession(_ url: URL) async throws -> (URL, URLResponse) {
+        try await sendAuthenticated(URLRequest(url: url), discard: { try? FileManager.default.removeItem(at: $0) }) {
+            try await session.download(for: $0)
+        }
+    }
+
     private func downloadAttachment(_ url: URL, expectedSize: Int?) async throws -> URL {
         guard let scope = library else { throw MobileError.message("Sign in to download files.") }
-        var request = URLRequest(url: url)
-        request.allHTTPHeaderFields = HTTPCookie.requestHeaderFields(with: cookies)
-        let (temporary, response) = try await session.download(for: request)
+        let (temporary, response) = try await downloadWithSession(url)
         do {
             guard library === scope else { throw CancellationError() }
             guard let http = response as? HTTPURLResponse, http.statusCode == 200,

@@ -265,6 +265,10 @@ final class OfflineLibrary {
 
     func submitMissing(using client: AltusSession) async throws {
         let missing = Set(items.values.filter { !available.contains($0.id) })
+        if !missing.isEmpty {
+            try await client.prepareSession()
+            guard client.library === self else { throw CancellationError() }
+        }
         try await FavoriteDownloads.shared.replace(library: name, items: missing) { [weak client, weak self] item in
             guard let self, let client, client.library === self else { throw CancellationError() }
             guard self.items[item.id] == item, !self.available.contains(item.id) else { return nil }

@@ -33,6 +33,7 @@ final class FavoriteDownloads: NSObject, @preconcurrency URLSessionDownloadDeleg
         return URLSession(configuration: config, delegate: self, delegateQueue: .main)
     }()
     private var restoringQueue = false
+    private var recoveringTasks = 0
     private var eventsFinished = false
     private var systemCompletion: (() -> Void)?
 
@@ -63,6 +64,7 @@ final class FavoriteDownloads: NSObject, @preconcurrency URLSessionDownloadDeleg
     @MainActor private final class Queue {
         var pending: [Item] = []
         var active: Set<Int> = []
+        var retriedAuthentication: Set<Item> = []
         var retries: [Item] = []
         var retryCount: [Item: Int] = [:]
         var notBefore = Date().addingTimeInterval(FavoriteDownloads.batchPause)
@@ -131,6 +133,8 @@ final class FavoriteDownloads: NSObject, @preconcurrency URLSessionDownloadDeleg
         guard let item = item(for: downloadTask) else { return }
         do {
             guard let http = downloadTask.response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            // Complete the task before retrying it with a renewed session.
+            if http.statusCode == 401 { return }
             if [408, 429].contains(http.statusCode) || (500..<600).contains(http.statusCode) {
                 throw URLError(.resourceUnavailable)
             }
@@ -157,7 +161,33 @@ final class FavoriteDownloads: NSObject, @preconcurrency URLSessionDownloadDeleg
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let item = item(for: task) else { return }
         if let error, (error as? URLError)?.code != .cancelled { handleFailure(item, task: task, error: error) }
-        guard let queue = queues[item.library], queue.active.remove(task.taskIdentifier) != nil,
+        guard let queue = queues[item.library], queue.active.contains(task.taskIdentifier) else { return }
+        let unauthorized = (task.response as? HTTPURLResponse)?.statusCode == 401
+        if error == nil && unauthorized {
+            let client = AltusSession.shared
+            if let request = task.originalRequest, client.library?.name == item.library,
+               queue.retriedAuthentication.insert(item).inserted {
+                recoveringTasks += 1
+                Task {
+                    defer {
+                        finish(task, item: item, queue: queue)
+                        recoveringTasks -= 1
+                        finishBackgroundEventsIfReady()
+                    }
+                    do {
+                        guard queues[item.library] === queue, client.library?.name == item.library else { return }
+                        if try await client.recoverSession(for: request, status: 401) { queue.retries.append(item) }
+                    } catch { notify(item, error: error) }
+                }
+                return
+            }
+            notify(item, error: MobileError.message("The server could not authorize this download."))
+        }
+        finish(task, item: item, queue: queue)
+    }
+
+    private func finish(_ task: URLSessionTask, item: Item, queue: Queue) {
+        guard queues[item.library] === queue, queue.active.remove(task.taskIdentifier) != nil,
               queue.active.isEmpty else { return }
         queue.notBefore = Date().addingTimeInterval(Self.batchPause)
         submitBatch(queue)
@@ -186,7 +216,7 @@ final class FavoriteDownloads: NSObject, @preconcurrency URLSessionDownloadDeleg
     }
 
     private func finishBackgroundEventsIfReady() {
-        guard eventsFinished && !restoringQueue else { return }
+        guard eventsFinished && !restoringQueue && recoveringTasks == 0 else { return }
         let completion = systemCompletion
         systemCompletion = nil
         completion?()

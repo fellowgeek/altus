@@ -1,0 +1,253 @@
+import Foundation
+import Security
+import XCTest
+@testable import Altus
+
+private final class AuthProtocol: URLProtocol {
+    struct Reply {
+        var status = 200
+        var fields: LibraryRow = [:]
+        var cookie: String?
+    }
+
+    @MainActor static var handler: (URLRequest) throws -> Reply = { _ in throw URLError(.unsupportedURL) }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        Task { @MainActor in
+            do {
+                let reply = try Self.handler(request)
+                var headers = ["Content-Type": "application/json"]
+                if let cookie = reply.cookie { headers["Set-Cookie"] = "sid=\(cookie); Path=/; Secure; HttpOnly" }
+                let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: headers)!
+                let bytes = try JSONSerialization.data(withJSONObject: ["success": reply.status == 200, "data": reply.fields])
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: bytes)
+                client?.urlProtocolDidFinishLoading(self)
+            } catch { client?.urlProtocol(self, didFailWithError: error) }
+        }
+    }
+}
+
+@MainActor
+final class AuthenticationTests: XCTestCase {
+    private let service = "AltusTests-" + UUID().uuidString
+    private let server = URL(string: "https://altus.invalid")!
+    private let token = String(repeating: "a", count: 80)
+    private let user: LibraryRow = ["id": 12, "username": "tester", "email": NSNull()]
+    private var defaults: UserDefaults { UserDefaults(suiteName: service)! }
+
+    private func open() -> AltusSession {
+        defaults.set(server, forKey: "altus.server")
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [AuthProtocol.self]
+        return AltusSession(configuration: config, defaults: defaults, servicePrefix: service)
+    }
+
+    private func request(_ path: String, method: String = "GET", body: LibraryRow? = nil) throws -> LibraryRow {
+        var value: LibraryRow = ["path": "/api/v1/" + path, "method": method]
+        if let body { value["body"] = String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self) }
+        return value
+    }
+
+    private func jsonBody(_ request: URLRequest) throws -> LibraryRow {
+        if let data = request.httpBody { return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? LibraryRow) }
+        let stream = try XCTUnwrap(request.httpBodyStream)
+        stream.open()
+        defer { stream.close() }
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: stream) as? LibraryRow)
+    }
+
+    private func pair(_ client: AltusSession, totp: Bool = false) async throws {
+        AuthProtocol.handler = { [self] req in
+            XCTAssertNil(req.value(forHTTPHeaderField: "Token"))
+            if req.url?.lastPathComponent == "csrfToken" {
+                return .init(fields: ["csrf_token": "bootstrap"], cookie: "anonymous")
+            }
+            XCTAssertEqual(try jsonBody(req)["request_api_token"] as? Bool, true)
+            if req.url?.lastPathComponent == "login", totp {
+                return .init(fields: ["totp_required": true, "csrf_token": "challenge"], cookie: "pending")
+            }
+            if totp {
+                XCTAssertEqual(req.url?.lastPathComponent, "verify")
+                XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "sid=pending")
+                XCTAssertEqual(req.value(forHTTPHeaderField: "X-CSRF-Token"), "challenge")
+            }
+            return .init(fields: ["user": user, "api_token": token, "csrf_token": "first"], cookie: "first")
+        }
+        let login = try await client.api(request("auth/login", method: "POST", body: ["username": "tester", "password": "fixture"]))
+        var reply = login
+        if totp {
+            XCTAssertNil(client.profile)
+            XCTAssertNil(open().profile)
+            reply = try await client.api(request("auth/verify", method: "POST", body: ["code": "123456", "user_id": 12]))
+        }
+        XCTAssertEqual(reply["status"] as? Int, 200)
+        let fields = try XCTUnwrap((reply["body"] as? LibraryRow)?["data"] as? LibraryRow)
+        XCTAssertNil(fields["api_token"])
+        XCTAssertNil(fields["csrf_token"])
+        XCTAssertEqual((fields["user"] as? LibraryRow)?["id"] as? Int, 12)
+    }
+
+    func testTOTPRelaunchAndExpiredMutationShareRenewal() async throws {
+        let initial = open()
+        defer { initial.clearSession() }
+        try await pair(initial, totp: true)
+        let client = open()
+        defer { client.clearSession() }
+        XCTAssertEqual(client.library?.name, initial.library?.name)
+        var exchanges = 0
+        var expired = false
+        var writes = 0
+        AuthProtocol.handler = { [self] req in
+            if req.url?.lastPathComponent == "login" {
+                XCTAssertEqual(req.httpMethod, "POST")
+                XCTAssertEqual(req.value(forHTTPHeaderField: "Token"), token)
+                XCTAssertNil(req.value(forHTTPHeaderField: "Cookie"))
+                XCTAssertNil(req.value(forHTTPHeaderField: "X-CSRF-Token"))
+                exchanges += 1
+                return .init(fields: ["user": user, "csrf_token": "csrf-\(exchanges)"], cookie: "renewed-\(exchanges)")
+            }
+            XCTAssertNil(req.value(forHTTPHeaderField: "Token"))
+            if expired && req.value(forHTTPHeaderField: "Cookie") == "sid=renewed-1" {
+                return .init(status: req.httpMethod == "GET" ? 401 : 403)
+            }
+            XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "sid=renewed-\(exchanges)")
+            if req.httpMethod == "POST" {
+                XCTAssertEqual(req.value(forHTTPHeaderField: "X-CSRF-Token"), "csrf-\(exchanges)")
+                writes += 1
+            }
+            return .init(fields: req.url?.lastPathComponent == "me" ? ["user": user] : [:])
+        }
+        let reads = try request("files")
+        async let first = client.api(reads)
+        async let second = client.api(reads)
+        let replies = try await [first, second]
+        XCTAssertEqual(replies.compactMap { $0["status"] as? Int }, [200, 200])
+        XCTAssertEqual(exchanges, 1)
+        expired = true
+        let reply = try await client.api(request("folders", method: "POST", body: ["name": "example"]))
+        XCTAssertEqual(reply["status"] as? Int, 200)
+        XCTAssertEqual(exchanges, 2)
+        XCTAssertEqual(writes, 1)
+        XCTAssertEqual(client.library?.name, initial.library?.name)
+        let download = try client.favoriteRequest(4)
+        XCTAssertEqual(download.value(forHTTPHeaderField: "Cookie"), "sid=renewed-2")
+        XCTAssertNil(download.value(forHTTPHeaderField: "Token"))
+    }
+
+    func testTransientFailurePreservesPairingAndRejectionRemovesIt() async throws {
+        let initial = open()
+        defer { initial.clearSession() }
+        try await pair(initial)
+        let client = open()
+        defer { client.clearSession() }
+        let library = try XCTUnwrap(client.library)
+        for status in [429, 503, 401] {
+            AuthProtocol.handler = { req in
+                XCTAssertEqual(req.url?.lastPathComponent, "login")
+                return .init(status: status)
+            }
+            do {
+                let response = try await client.api(request("auth/me"))
+                XCTAssertEqual(status, 401)
+                XCTAssertEqual(response["status"] as? Int, 401)
+            } catch let error as URLError {
+                XCTAssertNotEqual(status, 401)
+                XCTAssertEqual(error.code, .resourceUnavailable)
+                XCTAssertTrue(client.library === library)
+                XCTAssertEqual(open().library?.name, library.name)
+            }
+        }
+        XCTAssertNil(client.profile)
+        XCTAssertNil(open().library)
+    }
+
+    func testLegacyCookieWorksUntilExpiryThenNextSignInPairsDevice() async throws {
+        let library = try OfflineLibrary()
+        defer { library.purge() }
+        let cookie: LibraryRow = ["Name": "sid", "Value": "legacy", "Path": "/", "Domain": "altus.invalid"]
+        let record: LibraryRow = ["server": server.absoluteString, "cookies": [cookie],
+                                  "profile": ["id": 12], "library": library.name]
+        let bytes = try PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0)
+        let item: LibraryRow = [kSecClass as String: kSecClassGenericPassword,
+                                kSecAttrService as String: service + " authenticated session",
+                                kSecValueData as String: bytes]
+        XCTAssertEqual(SecItemAdd(item as CFDictionary, nil), errSecSuccess)
+        let client = open()
+        defer { client.clearSession() }
+        var status = 200
+        AuthProtocol.handler = { [self] req in
+            XCTAssertEqual(req.url?.lastPathComponent, "me")
+            XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "sid=legacy")
+            XCTAssertNil(req.value(forHTTPHeaderField: "Token"))
+            return .init(status: status, fields: status == 200 ? ["user": user] : [:])
+        }
+        let me = try await client.api(request("auth/me"))
+        XCTAssertEqual(me["status"] as? Int, 200)
+        XCTAssertEqual(client.library?.name, library.name)
+        status = 401
+        let denied = try await client.api(request("auth/me"))
+        XCTAssertEqual(denied["status"] as? Int, 401)
+        XCTAssertNil(client.profile)
+        try await pair(client)
+        let restored = open()
+        XCTAssertEqual(restored.library?.name, client.library?.name)
+        AuthProtocol.handler = { [self] req in
+            XCTAssertEqual(req.value(forHTTPHeaderField: "Token"), token)
+            return .init(fields: ["user": user, "csrf_token": "renewed"], cookie: "new")
+        }
+        try await restored.prepareSession()
+    }
+
+    func testForbiddenMutationIsNotReplayedWithAValidSession() async throws {
+        let client = open()
+        defer { client.clearSession() }
+        try await pair(client)
+        var paths = [String]()
+        AuthProtocol.handler = { [self] req in
+            let path = try XCTUnwrap(req.url?.lastPathComponent)
+            paths.append(path)
+            XCTAssertNil(req.value(forHTTPHeaderField: "Token"))
+            return path == "me" ? .init(fields: ["user": user]) : .init(status: 403)
+        }
+        let reply = try await client.api(request("folders", method: "POST", body: ["name": "example"]))
+        XCTAssertEqual(reply["status"] as? Int, 403)
+        XCTAssertEqual(paths, ["folders", "me"])
+        XCTAssertNotNil(client.profile)
+    }
+
+    func testRenewalRejectsADifferentAccount() async throws {
+        let initial = open()
+        defer { initial.clearSession() }
+        try await pair(initial)
+        let restored = open()
+        AuthProtocol.handler = { _ in
+            .init(fields: ["user": ["id": 77], "csrf_token": "other"], cookie: "other")
+        }
+        let reply = try await restored.api(request("auth/me"))
+        XCTAssertEqual(reply["status"] as? Int, 401)
+        XCTAssertNil(restored.library)
+        XCTAssertNil(open().profile)
+    }
+
+    func testOfflineLogoutForgetsTheTokenOnThisDevice() async throws {
+        let initial = open()
+        defer { initial.clearSession() }
+        try await pair(initial)
+        let client = open()
+        AuthProtocol.handler = { _ in
+            XCTFail("A cold offline logout should not exchange the saved token.")
+            throw URLError(.notConnectedToInternet)
+        }
+        let reply = try await client.api(request("auth/logout", method: "POST"))
+        XCTAssertEqual(reply["status"] as? Int, 200)
+        XCTAssertNil(client.library)
+        let reopened = open()
+        XCTAssertNil(reopened.profile)
+        let me = try await reopened.api(request("auth/me"))
+        XCTAssertEqual(me["status"] as? Int, 401)
+    }
+}

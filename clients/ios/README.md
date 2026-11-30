@@ -16,11 +16,13 @@ Browse your Altus library, scan documents into a folder, and download Favorites 
 
 **For a physical device**, choose it as the run destination and use a server hostname reachable from the device with a certificate it trusts. In **Signing & Capabilities**, select your team for the app and Share Extension. Assign bundle identifiers your team can sign and enable the same App Group on both targets. If you change the group identifier, update both entitlements and the shared inbox constant. [App entitlements](Altus/Altus.entitlements) · [Extension entitlements](Share/Share.entitlements) · [Shared inbox](Altus/SharedInbox.swift)
 
+The app saves your account’s API token in this device’s Keychain after sign-in. It uses the token to renew expired sessions automatically, including after a relaunch. Signing out removes the saved token from this device. If the server rejects the token, sign in again. When upgrading from a version that saved only a session cookie, your current session works until it expires. Automatic renewal starts the next time you sign in with your password and any required authenticator code.
+
 ## Use it day to day
 
 - **Upload or scan.** Open the destination folder, tap **+**, and pick a file or choose **Scan Document** to save the scanned pages as one PDF. Uploads from within Altus go to the open folder.
 - **Import from another app.** Choose **Altus** in the system Share Sheet. In Altus, open the destination folder and tap **+ → Upload shared files here**.
 - **Read or listen offline.** Star a file or folder while connected and wait for **Available offline**. Open **Favorites** to preview downloaded files or play a track. Starring a folder includes its contents. Signing out clears the local downloads and saved session.
-- **Unlock with Face ID.** After signing in on a device with Face ID enrolled, choose **Use Face ID**. On a later cold launch, tap **Unlock with Face ID**. An expired server session requires a fresh sign-in. If Face ID is unavailable, **Use password** lets you clear the saved session and offline downloads and sign in again.
+- **Unlock with Face ID.** After signing in on a device with Face ID enrolled, choose **Use Face ID**. On a later cold launch, tap **Unlock with Face ID**. If Face ID is unavailable, **Use password** lets you clear the saved session and offline downloads and sign in again.
 
 [How the mobile app works](../../ARCHITECTURE.md#iphone-and-ipad) · [Client tests](../../docs/development.md#apple-client-builds-and-tests) · [Altus project](../../README.md)
