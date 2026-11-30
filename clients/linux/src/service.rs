@@ -73,6 +73,7 @@ pub fn launch(runtime: &tokio::runtime::Runtime) -> (Sender, channel::Receiver<V
     runtime.spawn_blocking(move || {
         handle.block_on(async move {
             if let Err(e) = run(rx, worker_control, &updates).await {
+                log::error!("Could not open Altus settings. {e:#}");
                 updates
                     .send_modify(|v| v.message = format!("Could not open Altus settings. {e:#}"));
             }
@@ -92,7 +93,16 @@ struct Worker<'a> {
 }
 impl Worker<'_> {
     fn message(&self, message: impl Into<String>) {
-        self.updates.send_modify(|v| v.message = message.into());
+        let message = message.into();
+        if self.updates.borrow().message != message {
+            log::info!("{message}");
+        }
+        self.updates.send_modify(|v| v.message = message);
+    }
+    fn error(&self, error: &anyhow::Error) {
+        let message = format!("{error:#}");
+        log::error!("{message}");
+        self.updates.send_modify(|v| v.message = message);
     }
     fn publish(&self) -> Result<()> {
         let pair = self.database.pair()?;
@@ -211,6 +221,7 @@ impl Worker<'_> {
             Command::Mode(mode) => {
                 settings.mode = mode;
                 self.database.configure(&settings)?;
+                log::info!("Sync mode set to {mode:?}");
             }
             Command::Downloads(count) => {
                 settings.downloads = count;
@@ -261,7 +272,10 @@ impl Worker<'_> {
         // Reattach after a mount returns. Periodic reconciliation also covers
         // sleeping machines, reconnects and systems that exhaust inotify watches.
         if self.watcher.is_none() {
-            self.watcher = watch::install(&engine.pair.root.path, self.wake.clone()).ok();
+            match watch::install(&engine.pair.root.path, self.wake.clone()) {
+                Ok(watcher) => self.watcher = Some(watcher),
+                Err(error) => log::warn!("File watcher unavailable. Polling for changes. {error}"),
+            }
         }
         engine.sync(&settings, ticket).await?;
         self.message(if self.watcher.is_some() {
@@ -278,12 +292,13 @@ async fn run(
     updates: &channel::Sender<View>,
 ) -> Result<()> {
     let dirs = BaseDirs::new().context("A Linux home directory is required.")?;
-    let database = State::open(
-        &dirs
-            .state_dir()
-            .unwrap_or(dirs.data_local_dir())
-            .join("altus-sync"),
-    )?;
+    let directory = dirs
+        .state_dir()
+        .unwrap_or(dirs.data_local_dir())
+        .join("altus-sync");
+    crate::logging::init(&directory);
+    let database = State::open(&directory)?;
+    log::info!("Started Altus Sync {}", env!("CARGO_PKG_VERSION"));
     let (wake, mut events) = mpsc::channel(1);
     let mut worker = Worker {
         database,
@@ -299,7 +314,7 @@ async fn run(
     if let Some(pair) = worker.database.pair()? {
         let mut cloud = Cloud::new(&pair.address, Arc::new(SecretService))?;
         if let Err(error) = cloud.renew(pair.owner).await {
-            worker.message(format!("{error:#}"));
+            worker.error(&error);
         }
         worker.engine(pair, cloud)?;
     } else {
@@ -330,7 +345,7 @@ async fn run(
                 next = match result {
                     Ok(()) => Instant::now(),
                     Err(error) => {
-                        worker.message(format!("{error:#}"));
+                        worker.error(&error);
                         Instant::now() + poll_interval
                     }
                 };
@@ -338,7 +353,7 @@ async fn run(
             _ = tokio::time::sleep_until(next) => {
                 if let Err(error) = worker.reconcile(applied_generation).await {
                     worker.watcher = None;
-                    worker.message(format!("{error:#}"));
+                    worker.error(&error);
                 }
                 next = Instant::now() + poll_interval;
             }

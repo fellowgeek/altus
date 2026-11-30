@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "altus-sync"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "anyhow",
  "directories",
@@ -25,6 +25,7 @@ dependencies = [
  "ksni",
  "libadwaita",
  "libc",
+ "log",
  "notify",
  "reqwest",
  "rusqlite",

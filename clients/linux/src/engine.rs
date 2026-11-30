@@ -90,8 +90,12 @@ impl Engine {
                 Ok(true) => continue,
                 Ok(false) => return Ok(()),
                 Err(error) => match error.downcast_ref::<Http>().map(|e| e.0) {
-                    Some(412) => continue,
+                    Some(412) => {
+                        log::info!("Cloud revision changed. Refreshing inventory.");
+                        continue;
+                    }
                     Some(401 | 403) if !renewed => {
+                        log::info!("Renewing cloud session.");
                         self.cloud.renew(self.pair.owner).await?;
                         renewed = true;
                     }
@@ -310,6 +314,7 @@ impl Engine {
                     self.control.check(ticket)?;
                     let entry = self.pair.root.entry(&item.path)?;
                     let temp = entry.ready()?;
+                    log::info!("Downloading {} ({} bytes)", item.path, item.size);
                     let mut progress = self.transfer_progress("Downloading", &item.path, item.size);
                     self.cloud
                         .download(item, epoch, temp.reopen()?, |bytes| {
@@ -326,6 +331,7 @@ impl Engine {
             .buffer_unordered(settings.downloads.clamp(1, 8));
         futures_util::pin_mut!(jobs);
         (self.report)(format!("Downloading 0 of {total} files"));
+        log::info!("Downloading {total} pending files");
         let mut completed = 0;
         let mut first_failure = None;
         while let Some(result) = jobs.next().await {
@@ -342,12 +348,14 @@ impl Engine {
                 Err(error) => {
                     // Finish unrelated downloads even if one server file is
                     // unreadable. Its missing baseline keeps it pending.
+                    log::warn!("{error:#}");
                     first_failure.get_or_insert(error);
                     continue;
                 }
             };
             self.install(item, temp, bases.get(&item.key()), settings.mode)?;
             completed += 1;
+            log::info!("Downloaded {completed} of {total} · {}", item.path);
             (self.report)(format!("Downloaded {completed} of {total} · {}", item.path));
         }
         if let Some(error) = first_failure {
@@ -430,6 +438,7 @@ impl Engine {
                         &epoch,
                     )
                     .await?;
+                log::info!("Created cloud folder {path}");
                 return Ok(true);
             }
         }
@@ -467,6 +476,7 @@ impl Engine {
                         &epoch,
                     )
                     .await?;
+                log::info!("Moved cloud item from {old} to {path}");
                 // Only adopt path revisions covered by our receipt. Preserve the
                 // old stamps so edits made before or during the move still upload.
                 self.state
@@ -496,6 +506,7 @@ impl Engine {
             if let Some(id) = parent_id(path) {
                 self.writable(ticket)?;
                 (self.report)(format!("Uploading {path}"));
+                log::info!("Uploading {path} ({} bytes)", stamp.size);
                 let source = self.pair.root.entry(path)?.snapshot(stamp)?;
                 self.writable(ticket)?;
                 let (id, revision) = self
@@ -521,6 +532,7 @@ impl Engine {
                     kind: "file".into(),
                 };
                 self.state.remember(&updated, stamp.clone())?;
+                log::info!("Uploaded {path}");
                 return Ok(true);
             }
         }
@@ -546,6 +558,7 @@ impl Engine {
             self.cloud
                 .mutate(Method::DELETE, &item.route(), None, cursor, &epoch)
                 .await?;
+            log::info!("Deleted cloud item {path}");
             self.state.forget(&item.key())?;
             return Ok(true);
         }

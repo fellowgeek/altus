@@ -4,10 +4,10 @@ Altus Sync keeps a complete local copy of the server’s shared library. Open **
 
 ## Install
 
-Packages built on Ubuntu 24.04 LTS are available for [Intel and AMD 64-bit computers](dist/altus-sync_0.1.2_amd64.deb) and [64-bit ARM computers](dist/altus-sync_0.1.2_arm64.deb). Check your architecture with `dpkg --print-architecture`. Run the installation command from the directory containing the downloaded package.
+Packages built on Ubuntu 24.04 LTS are available for [Intel and AMD 64-bit computers](dist/altus-sync_0.1.3_amd64.deb) and [64-bit ARM computers](dist/altus-sync_0.1.3_arm64.deb). Check your architecture with `dpkg --print-architecture`. Run the installation command from the directory containing the downloaded package.
 
 ```sh
-sudo apt install "./altus-sync_0.1.2_$(dpkg --print-architecture).deb"
+sudo apt install "./altus-sync_0.1.3_$(dpkg --print-architecture).deb"
 ```
 
 If you are updating a running copy, choose **Quit Altus** in Settings and reopen **Altus Sync** from the launcher to use the new version. Your folder pairing carries over.
@@ -38,6 +38,10 @@ A mode change stops queued writes. A request already sent to the server can fini
 The gear in the desktop panel uses the StatusNotifierItem tray host. Each menu icon follows the menu’s foreground color. Its menu includes status and transfer progress, **Open Sync Folder**, **Sync Now**, **Pause/Resume**, **Settings** and **Quit**. GNOME needs a StatusNotifier/AppIndicator extension for the tray. KDE Plasma usually supplies a host. The launcher and Settings window also work without one.
 
 ## Recovery and drive changes
+
+To follow sync activity, run `tail -F "${XDG_STATE_HOME:-$HOME/.local/state}/altus-sync/sync.log"`. The private log records timestamps, completed transfers, skipped Finder icons and errors. Altus keeps the previous 5 MiB log beside it as `sync.log.1`.
+
+Finder stores custom folder artwork in a file named `Icon` followed by a carriage return. Linux skips this file on the server and in the paired folder. An ordinary file named `Icon` syncs normally.
 
 The sync folder contains a hidden `.altus-pairing` marker. Keep it with the folder. Altus checks the marker, the directory’s identity and the mounted filesystem before interpreting missing paths as deletions. A missing, unreadable, replaced or trashed root pauses sync. This also covers an accessible empty mount point after drive removal.
 

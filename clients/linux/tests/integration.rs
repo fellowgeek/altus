@@ -162,6 +162,8 @@ impl Fixture {
             fs::create_dir(self.storage.join(format!("album-{i}")))?;
         }
         fs::create_dir_all(self.storage.join("walk/empty"))?;
+        fs::write(self.storage.join("walk/Icon\r"), "cloud Finder metadata")?;
+        fs::write(self.local.join("Icon\r"), "local Finder metadata")?;
         fs::write(self.storage.join("walk/map.txt"), "original map")?;
         self.index().await?;
         let first = self.engine.cloud.page(0, None).await?;
@@ -196,6 +198,24 @@ impl Fixture {
         self.restart().await?;
         self.sync(Mode::TwoWay).await?;
         assert_eq!(self.head().await?, head);
+        assert_eq!(self.engine.state.head()?.0, head);
+        assert!(
+            self.inventory()
+                .await?
+                .2
+                .iter()
+                .any(|i| i.path == "walk/Icon\r" && i.active == 1)
+        );
+        assert!(!self.local.join("walk/Icon\r").exists());
+        assert!(!self.storage.join("Icon\r").exists());
+        fs::write(self.storage.join("walk/Icon"), "ordinary file")?;
+        self.index().await?;
+        self.sync(Mode::Receive).await?;
+        assert_eq!(fs::read(self.local.join("walk/Icon"))?, b"ordinary file");
+        assert_eq!(
+            fs::read(self.local.join("Icon\r"))?,
+            b"local Finder metadata"
+        );
         assert_eq!(fs::read(self.local.join("walk/map.txt"))?, b"original map");
         assert!(self.local.join("walk/empty").is_dir());
         assert!(self.local.join("album-514").is_dir());

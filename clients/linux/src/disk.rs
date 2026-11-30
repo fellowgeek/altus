@@ -132,10 +132,23 @@ pub fn validate(path: &str) -> Result<()> {
                 && !part.chars().any(char::is_control)
                 && part != MARKER
                 && !part.starts_with(STAGING),
-            "Unsupported sync name: {path}"
+            "Unsupported sync name: {path:?}"
         );
     }
     Ok(())
+}
+
+// Finder stores custom folder artwork in a regular file named "Icon" followed
+// by a carriage return. A plain "Icon" is an ordinary user file.
+pub fn included(path: &str, regular_file: bool) -> Result<bool> {
+    if regular_file && path.rsplit('/').next() == Some("Icon\r") {
+        if let Some((parent, _)) = path.rsplit_once('/') {
+            validate(parent)?;
+        }
+        return Ok(false);
+    }
+    validate(path)?;
+    Ok(true)
 }
 fn trash(path: &Path) -> bool {
     path.components().any(|c| {
@@ -283,8 +296,10 @@ fn walk(dir: &File, prefix: &str, expected_mount: &str, disk: &mut Scan) -> Resu
         } else {
             format!("{prefix}/{name}")
         };
-        validate(&path)?;
         let meta = fs::symlink_metadata(entry.path())?;
+        if !included(&path, meta.is_file())? {
+            continue;
+        }
         ensure!(
             meta.is_file() || meta.is_dir(),
             "Unsupported link or special file at {path}"

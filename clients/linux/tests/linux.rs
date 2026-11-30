@@ -21,6 +21,18 @@ fn pairing_requires_an_empty_separate_directory() -> Result<()> {
     assert_eq!(fs::read(local.join(".hidden"))?, b"keep");
     Ok(())
 }
+
+#[test]
+fn only_the_regular_finder_icon_is_excluded() -> Result<()> {
+    use altus_sync::disk::included;
+    assert!(!included("Philippines/Icon\r", true)?);
+    assert!(included("Philippines/Icon", true)?);
+    assert!(included("Philippines/Icon\r", false).is_err());
+    assert!(included("../Icon\r", true).is_err());
+    assert!(included("/Icon\r", true).is_err());
+    assert!(included("Philippines/photo\r", true).is_err());
+    Ok(())
+}
 #[test]
 fn settings_limit_downloads_and_survive_restart() -> Result<()> {
     let temp = tempfile::tempdir()?;

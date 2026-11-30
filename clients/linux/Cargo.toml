@@ -1,6 +1,6 @@
 [package]
 name = "altus-sync"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 license = "MIT"
 description = "Native Linux folder synchronization for Altus"
@@ -23,6 +23,7 @@ gtk = { package = "gtk4", optional = true, version = "0.10", features = ["v4_10"
 keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
 ksni = { version = "0.3", optional = true }
 libc = "0.2"
+log = { version = "0.4", features = ["std"] }
 notify = "8"
 reqwest = { version = "0.12", default-features = false, features = ["native-tls", "cookies", "json", "multipart", "stream"] }
 rusqlite = "0.37"

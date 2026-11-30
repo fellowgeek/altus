@@ -56,4 +56,5 @@ done
 kill -0 "$primary"
 timeout 8 "$application"
 [[ $(wait_for_window) == "$first" ]]
+grep -Fq 'INFO Started Altus Sync' "$XDG_STATE_HOME/altus-sync/sync.log"
 printf '%s\n' "The second launch presented the original GTK window without a tray host."

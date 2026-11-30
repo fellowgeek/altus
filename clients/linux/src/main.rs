@@ -1,3 +1,4 @@
+mod logging;
 mod service;
 mod tray;
 

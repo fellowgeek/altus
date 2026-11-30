@@ -176,14 +176,16 @@ impl State {
                 );
                 cursor = item.revision;
                 if item.active == 1 {
-                    disk::validate(&item.path)?;
-                    put(&tx, "remote", &item.key(), &item)?;
-                } else {
-                    tx.execute(
-                        "DELETE FROM records WHERE bucket='remote' AND key=?",
-                        [item.key()],
-                    )?;
+                    if disk::included(&item.path, !item.folder())? {
+                        put(&tx, "remote", &item.key(), &item)?;
+                        continue;
+                    }
+                    log::info!("Skipping Finder icon {}", item.path);
                 }
+                tx.execute(
+                    "DELETE FROM records WHERE bucket='remote' AND key=?",
+                    [item.key()],
+                )?;
             }
             put(&tx, "config", "head", &(cursor, &epoch))?;
             tx.commit()?;
