@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Move a library, restore a backup, or troubleshoot an install." />
+    <title>Operations reference · Altus docs</title>
+    <link rel="icon" href="../assets/altus.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/site.css?v=2" />
+    <script defer src="../assets/site.js?v=1"></script>
+  </head>
+  <body class="guide-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <a class="brand" href="../index.html" aria-label="Altus home"
+          ><img src="../assets/altus.svg" alt="" width="34" height="34" />Altus</a
+        >
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav" hidden>
+          <span class="icon" aria-hidden="true">&#xe5d2;</span><span>Menu</span>
+        </button>
+        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+          <a href="../index.html#platforms">Platforms</a>
+          <a href="../docs.html">Docs</a>
+          <a href="../privacy.html">Privacy</a>
+          <a class="repo-link" href="https://github.com/fellowgeek/altus"
+            >GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <header class="guide-heading">
+        <div class="wrap">
+          <a class="back-link" href="../docs.html"
+            >Documentation<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+          >
+          <h1>Operations reference</h1>
+        </div>
+      </header>
+      <div class="wrap article-layout">
+        <nav class="article-nav" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#storage-and-existing-installations">Storage and existing installations</a>
+          <a href="#backups-and-updates">Backups and updates</a>
+          <a href="#installer-options-and-troubleshooting">Installer options and troubleshooting</a>
+          <a href="#cms-landing-page">CMS landing page</a>
+        </nav>
+        <article class="prose" id="article">
+          <p>
+            Run commands on the installation machine, from the checkout root. Back up before changing an
+            existing installation. Never run Docker and native PHP against the same writable database.
+          </p>
+
+          <h2 id="storage-and-existing-installations">Storage and existing installations</h2>
+
+          <p>
+            Native setup preserves <code>public/settings.php</code>, <code>var/data.sqlite3</code>, accounts,
+            CMS content, and storage on reruns. Its root-only <code>var/initial-credentials.txt</code> holds
+            original passwords; it is not updated when you change passwords. Store it safely and remove it
+            when no longer needed.
+          </p>
+
+          <p>
+            To use a separate disk, mount it persistently first. Choose a dedicated directory on that disk and
+            pass its resolved absolute path. For example, <strong>only if</strong>
+            <code>../altus-files</code> is your intended mounted data directory:
+          </p>
+
+          <pre><code class="language-bash">STORAGE_DIR="$(realpath -m ../altus-files)"
+sudo ./setup.sh --php-version 8.5 --storage "$STORAGE_DIR"
+</code></pre>
+
+          <p>
+            Use your original PHP version and package options on reruns. Setup can link an empty
+            <code>storage/</code> or one containing only <code>.gitkeep</code>. It refuses to replace
+            populated storage or a symlink pointing elsewhere. Existing target files keep their owners; setup
+            grants the <code>altus</code> account access through ACLs. Storage must support ACLs. Choose
+            <strong>Quick Sync</strong> in the web sidebar after importing files. Copy tools that retain
+            restrictive permissions may require ACL repairs before PHP can read imported files.
+          </p>
+
+          <p>
+            For a scripted import, run the same scan on the server after the copy completes. From a Docker
+            Compose checkout:
+          </p>
+
+          <pre><code class="language-sh">docker compose exec -T --user www-data php php /app/index.php "/api/v1/sync/"
+</code></pre>
+
+          <p>
+            On a native install, run <code>sudo -u altus php8.5 public/index.php "/api/v1/sync/"</code>,
+            substituting the installed PHP version. Confirm the storage disk is mounted before scanning.
+            Entries missing on disk become inactive in the index and those changes can propagate to synced
+            Macs.
+          </p>
+
+          <p>
+            For populated storage, stop writes, back it up, copy to the mounted disk, verify the copy, then
+            arrange the <code>storage/</code> symlink yourself. Do not delete the original until verified.
+            Configure a PHP-FPM systemd override with <code>RequiresMountsFor=</code> pointing to the resolved
+            storage directory, so PHP cannot start without the mount. A symlink alone does not ensure the disk
+            is mounted. Keep SQLite on local disk, not SMB/NFS.
+          </p>
+
+          <p>
+            For Docker-to-native migration, take a <a href="#docker-backup">Docker backup</a> and keep the old
+            instance stopped. Copy the consistent <code>data.sqlite3</code> to <code>var/data.sqlite3</code>,
+            adapt configuration using <code>public/settings.sample.php</code>, and move/link storage.
+            <strong>Preserve the original 32-character settings secret</strong>, which protects password
+            verification, tokens, and TOTP secrets. Also preserve CMS uploads in
+            <code>public/global/files/</code>. Setup refuses ambiguous legacy databases, missing settings, and
+            placeholder secrets. A legacy placeholder secret needs a planned secret rotation and
+            account/token/TOTP reset; do not let setup silently replace it.
+          </p>
+
+          <h2 id="backups-and-updates">Backups and updates</h2>
+
+          <p>
+            A recoverable library needs the SQLite database, its matching <code>public/settings.php</code>,
+            the contents of <code>storage/</code>, and CMS uploads in <code>public/global/files/</code> if
+            used. Pause uploads, desktop sync, scheduled scans, and other writes while taking this set.
+          </p>
+
+          <h3 id="native-ubuntu-backup">Native Ubuntu backup</h3>
+
+          <p>Run from the checkout root:</p>
+
+          <pre><code class="language-bash">BACKUP_DIR="var/backups/$(date +%Y%m%d-%H%M%S)"
+sudo install -d -o altus -g altus -m 0700 "$BACKUP_DIR"
+sudo -u altus sqlite3 var/data.sqlite3 ".backup '$BACKUP_DIR/data.sqlite3'"
+sudo install -m 0600 public/settings.php "$BACKUP_DIR/settings.php"
+</code></pre>
+
+          <p>
+            Copy the file directories into the same protected backup, following the target of
+            <code>storage/</code> if it is a symlink. Move a copy off the server.
+          </p>
+
+          <h3 id="docker-backup">Docker backup</h3>
+
+          <p>
+            Stop the app containers while keeping them available to copy from. The PHP container holds
+            SQLite’s working directory. Copying that directory also captures any database sidecar files
+            present at shutdown.
+          </p>
+
+          <pre><code class="language-sh">docker compose stop web php
+backup_dir="$(mktemp -d ../altus-backup.XXXXXXXX)"
+mkdir "$backup_dir/database"
+docker compose cp php:/data/. "$backup_dir/database/"
+cp -p public/settings.php "$backup_dir/settings.php"
+cp -Rp storage/. "$backup_dir/storage"
+if [ -d public/global/files ]; then
+  cp -Rp public/global/files "$backup_dir/cms-files"
+fi
+</code></pre>
+
+          <p>
+            Check that the backup contains <code>database/data.sqlite3</code>, settings, and your files. Use
+            an account with read access to all the source files. After the copy completes, run
+            <code>docker compose start php web</code>. Keep a protected copy off the server.
+          </p>
+
+          <h3 id="restore-and-update">Restore and update</h3>
+
+          <p>
+            Test a restore in a separate checkout with its own storage, database, and hostname. Restore the
+            saved settings and file tree together. Place the database in <code>var/data.sqlite3</code> for
+            native Ubuntu or <code>data.sqlite3</code> for Docker. If the backup includes journal or WAL
+            files, use SQLite on the backup copy to make a consistent standalone snapshot before placing it in
+            the new installation. Restore CMS uploads to <code>public/global/files/</code>. Sign in through a
+            browser and open a known file before connecting any sync clients.
+          </p>
+
+          <p>After a backup and review of release-specific migration instructions:</p>
+
+          <pre><code class="language-bash">git pull --ff-only
+sudo ./setup.sh --php-version 8.5
+</code></pre>
+
+          <p>
+            Replace <code>8.5</code> with the originally selected version and retain any storage/package
+            options. Run Git as the checkout owner. Setup refreshes dependencies and its managed pool; it is
+            not a general schema migration tool. Docker users instead rerun
+            <code>docker compose run --rm composer_installation</code> and
+            <code>docker compose up -d --build web php</code>.
+          </p>
+
+          <h2 id="installer-options-and-troubleshooting">Installer options and troubleshooting</h2>
+
+          <p>
+            <code>./setup.sh --help</code> lists options. <code>--deploy-user USER</code> selects the checkout
+            owner. Prefer a non-root owner; root deployment requires explicit <strong>yes</strong> and runs
+            Composer with system privileges. Plugins/scripts remain disabled. PHP-FPM always runs as
+            <code>altus</code>.
+          </p>
+
+          <p>
+            <code>--no-start</code> writes and validates the FPM pool without enabling/restarting the service.
+            Otherwise setup restarts the selected PHP service, affecting other pools in it. Setup refuses a
+            second Altus pool under another PHP version; review the old pool before switching. It restores
+            missing PHP module/INI configuration from package templates, preserving existing files.
+            <code>sudo env NO_COLOR=1 ./setup.sh</code> disables colors; redirected output is plain.
+          </p>
+
+          <ul>
+            <li>Check the chosen service, e.g. <code>sudo systemctl status php8.5-fpm</code>.</li>
+            <li>Inspect <code>var/log/php-error.log</code> and your Nginx error log for failures.</li>
+            <li>
+              Use <code>namei -l storage</code> and <code>getfacl storage</code> to diagnose directory access.
+            </li>
+            <li>
+              Nginx defaults to <code>www-data</code>; a custom worker account needs matching static-file ACLs
+              and FPM socket ownership in the managed pool configuration.
+            </li>
+            <li>
+              Login requires HTTPS because session cookies are secure. Follow
+              <a href="nginx.html">Nginx and HTTPS</a>, including the correct direct/proxy HTTPS parameter.
+            </li>
+            <li>
+              Keep the 500 MB upload limit, 512 MB native request limit, and 300-second PHP timeout in mind
+              when tuning a proxy. Do not weaken source/storage protections.
+            </li>
+          </ul>
+
+          <h2 id="cms-landing-page">CMS landing page</h2>
+
+          <p>
+            Native first installation seeds the landing page. Existing installations can keep their content.
+            To explicitly replace only the <code>/</code> page with the supplied landing page, back up first,
+            set the CMS default theme/layout to <code>altus-site</code> / <code>index</code>, then run:
+          </p>
+
+          <pre><code class="language-bash">sudo -u altus python3 private/cms/install-landing.py --database var/data.sqlite3
+</code></pre>
+
+          <p>
+            For local Docker development, run <code>python3 private/cms/install-landing.py</code> on the host
+            after visiting the CMS landing page at <code>/</code> to initialize its tables. The helper also
+            saves a database backup under <code>logs/</code> (native: <code>var/log/</code>). Do not rerun it
+            after editing the landing page unless you intend to replace that content. If CMS caching is
+            enabled, clear <code>cCMS:/</code> or wait for its cache duration to expire.
+          </p>
+
+          <div class="article-end">
+            <a class="back-link" href="../docs.html"
+              >All guides<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+            ><a class="text-link" href="https://github.com/fellowgeek/altus/blob/main/docs/operations.md"
+              >View source on GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+            >
+          </div>
+        </article>
+      </div>
+    </main>
+    <footer class="site-foot">
+      <div class="wrap footer-inner">
+        <small>© 2026 Erfan Reed</small>
+        <nav aria-label="Footer navigation">
+          <a href="../docs.html">Documentation</a>
+          <a href="../privacy.html">Privacy policy</a>
+          <a href="https://github.com/fellowgeek/altus/blob/main/LICENSE">MIT license</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Build the app, scan documents, and save Favorites offline." />
+    <title>Altus for iPhone and iPad · Altus docs</title>
+    <link rel="icon" href="../assets/altus.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/site.css?v=2" />
+    <script defer src="../assets/site.js?v=1"></script>
+  </head>
+  <body class="guide-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <a class="brand" href="../index.html" aria-label="Altus home"
+          ><img src="../assets/altus.svg" alt="" width="34" height="34" />Altus</a
+        >
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav" hidden>
+          <span class="icon" aria-hidden="true">&#xe5d2;</span><span>Menu</span>
+        </button>
+        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+          <a href="../index.html#platforms">Platforms</a>
+          <a href="../docs.html">Docs</a>
+          <a href="../privacy.html">Privacy</a>
+          <a class="repo-link" href="https://github.com/fellowgeek/altus"
+            >GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <header class="guide-heading">
+        <div class="wrap">
+          <a class="back-link" href="../docs.html"
+            >Documentation<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+          >
+          <h1>Altus for iPhone and iPad</h1>
+        </div>
+      </header>
+      <div class="wrap article-layout">
+        <nav class="article-nav" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#run-from-xcode">Run from Xcode</a>
+          <a href="#use-it-day-to-day">Use it day to day</a>
+        </nav>
+        <article class="prose" id="article">
+          <p>
+            Browse your Altus library, scan documents into a folder, and download Favorites for offline use.
+            You can run the app from source now. An App Store release is planned.
+          </p>
+
+          <h2 id="run-from-xcode">Run from Xcode</h2>
+
+          <ol>
+            <li>
+              <p>
+                Start an <a href="install.html">Altus server</a> or get the HTTPS address of an existing one.
+                You’ll need a cloud account on that server.
+              </p>
+            </li>
+            <li>
+              <p>
+                On a Mac with Xcode and an iOS 17 or later simulator runtime, open
+                <a href="https://github.com/fellowgeek/altus/tree/main/clients/ios/Altus.xcodeproj"
+                  >Altus.xcodeproj</a
+                >. Select the <strong>Altus</strong> scheme and an iPhone or iPad simulator, then choose
+                <strong>Product → Run</strong>.
+              </p>
+            </li>
+            <li>
+              <p>
+                Enter the server’s base address, for example <code>https://cloud.example.com</code>. For
+                Docker running on the same Mac, use <code>https://localhost</code>. With the simulator booted,
+                you can add the Docker development certificate authority from the Mac’s terminal:
+              </p>
+              <pre><code class="language-sh">xcrun simctl keychain booted add-root-cert "$(mkcert -CAROOT)/rootCA.pem"
+</code></pre>
+            </li>
+            <li>
+              <p>
+                Sign in with your Altus username, password, and authenticator code if prompted. Open
+                <strong>Home</strong> to browse your folders.
+              </p>
+            </li>
+          </ol>
+
+          <p>
+            <strong>For a physical device</strong>, choose it as the run destination and use a server hostname
+            reachable from the device with a certificate it trusts. In
+            <strong>Signing &amp; Capabilities</strong>, select your team for the app and Share Extension.
+            Assign bundle identifiers your team can sign and enable the same App Group on both targets. If you
+            change the group identifier, update both entitlements and the shared inbox constant.
+            <a href="https://github.com/fellowgeek/altus/blob/main/clients/ios/Altus/Altus.entitlements"
+              >App entitlements</a
+            >
+            ·
+            <a href="https://github.com/fellowgeek/altus/blob/main/clients/ios/Share/Share.entitlements"
+              >Extension entitlements</a
+            >
+            ·
+            <a href="https://github.com/fellowgeek/altus/blob/main/clients/ios/Altus/SharedInbox.swift"
+              >Shared inbox</a
+            >
+          </p>
+
+          <h2 id="use-it-day-to-day">Use it day to day</h2>
+
+          <ul>
+            <li>
+              <strong>Upload or scan.</strong> Open the destination folder, tap <strong>+</strong>, and pick a
+              file or choose <strong>Scan Document</strong> to save the scanned pages as one PDF. Uploads from
+              within Altus go to the open folder.
+            </li>
+            <li>
+              <strong>Import from another app.</strong> Choose <strong>Altus</strong> in the system Share
+              Sheet. In Altus, open the destination folder and tap
+              <strong>+ → Upload shared files here</strong>.
+            </li>
+            <li>
+              <strong>Read or listen offline.</strong> Star a file or folder while connected and wait for
+              <strong>Available offline</strong>. Open <strong>Favorites</strong> to preview downloaded files
+              or play a track. Starring a folder includes its contents. Signing out clears the local downloads
+              and saved session.
+            </li>
+            <li>
+              <strong>Unlock with Face ID.</strong> After signing in on a device with Face ID enrolled, choose
+              <strong>Use Face ID</strong>. On a later cold launch, tap <strong>Unlock with Face ID</strong>.
+              An expired server session requires a fresh sign-in. If Face ID is unavailable,
+              <strong>Use password</strong> lets you clear the saved session and offline downloads and sign in
+              again.
+            </li>
+          </ul>
+
+          <p>
+            <a href="architecture.html#iphone-and-ipad">How the mobile app works</a> ·
+            <a href="development.html#apple-client-builds-and-tests">Client tests</a> ·
+            <a href="../index.html">Altus project</a>
+          </p>
+
+          <div class="article-end">
+            <a class="back-link" href="../docs.html"
+              >All guides<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+            ><a class="text-link" href="https://github.com/fellowgeek/altus/blob/main/clients/ios/README.md"
+              >View source on GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+            >
+          </div>
+        </article>
+      </div>
+    </main>
+    <footer class="site-foot">
+      <div class="wrap footer-inner">
+        <small>© 2026 Erfan Reed</small>
+        <nav aria-label="Footer navigation">
+          <a href="../docs.html">Documentation</a>
+          <a href="../privacy.html">Privacy policy</a>
+          <a href="https://github.com/fellowgeek/altus/blob/main/LICENSE">MIT license</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
