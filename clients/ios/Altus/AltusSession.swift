@@ -189,12 +189,32 @@ final class AltusSession {
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil else {
             throw MobileError.message("Enter an HTTPS address for your Altus server.")
         }
-        let request = URLRequest(url: url.appendingPathComponent("api/v1/auth/csrfToken"))
-        let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200,
-              let envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let fields = envelope["data"] as? [String: Any], fields["csrf_token"] is String else {
-            throw MobileError.message("This address did not return an Altus API response.")
+        let request = URLRequest(url: url.appendingPathComponent("api/v1/auth/csrfToken"), timeoutInterval: 15)
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch let error as URLError {
+            switch error.code {
+            case .timedOut:
+                throw MobileError.message("The server took too long to respond. Check the address and try again.")
+            case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+                 .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .clientCertificateRejected,
+                 .clientCertificateRequired:
+                throw MobileError.message("Could not establish a trusted HTTPS connection. Check the server address and certificate.")
+            case .cannotFindHost, .dnsLookupFailed:
+                throw MobileError.message("Could not find that server. Check the hostname and your network connection.")
+            case .cannotConnectToHost, .notConnectedToInternet, .networkConnectionLost:
+                throw MobileError.message("Could not reach the server. Check your connection and make sure the server is running.")
+            default: throw error
+            }
+        }
+        if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 {
+            throw MobileError.message("The server returned HTTP \(status). Check the Altus base address and try again.")
+        }
+        guard let envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              envelope["success"] as? Bool == true, let fields = envelope["data"] as? [String: Any],
+              let token = fields["csrf_token"] as? String, !token.isEmpty else {
+            throw MobileError.message("This address did not return an Altus API response. Check the Altus base address.")
         }
         clearSession()
         server = url
@@ -326,7 +346,17 @@ final class AltusSession {
         throw URLError(.badServerResponse)
     }
 
-    private func logout(_ base: URLRequest) {
+    func disconnect() {
+        logout()
+        server = nil
+        defaults.removeObject(forKey: "altus.server")
+    }
+
+    private func logout() {
+        guard let server else { clearSession(); return }
+        var base = URLRequest(url: server.appendingPathComponent("api/v1/auth/logout"))
+        base.httpMethod = "POST"
+        base.setValue("application/json", forHTTPHeaderField: "Accept")
         var request = sessionRequest(base)
         clearSession()
         guard let cookie = request.value(forHTTPHeaderField: "Cookie"), !cookie.isEmpty else { return }
@@ -364,7 +394,7 @@ final class AltusSession {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if parts.path == "/api/v1/auth/logout" {
             guard method == "POST" else { throw MobileError.message("Invalid logout request.") }
-            logout(request)
+            logout()
             return ["status": 200, "body": ["success": true, "data": ["logged_out": true]]]
         }
         if parts.path == "/api/v1/auth/me", profile == nil {

@@ -8,7 +8,28 @@
 #authLoginForm .modal-footer > button {
   justify-content: center;
 }
-#serverError { color: var(--color-danger); }
+#serverError:not(:empty) {
+  padding: var(--space-2);
+  background: var(--color-danger-bg);
+  color: var(--color-text-primary);
+  border-inline-start: 3px solid var(--color-danger);
+  overflow-wrap: anywhere;
+}
+#mobileUploadProgress {
+  grid-area: 2 / 1;
+  align-self: start;
+  z-index: 1;
+  pointer-events: none;
+  appearance: none;
+  flex: none;
+  width: 100%;
+  height: 3px;
+  border: 0;
+  background: var(--color-bg-active);
+}
+#mobileUploadProgress::-webkit-progress-bar { background: var(--color-bg-active); }
+#mobileUploadProgress::-webkit-progress-value { background: var(--color-accent); }
+#mobileUploadProgress:indeterminate::-webkit-progress-bar { background: var(--color-accent); }
 #mobileOfflineStatus {
   padding: var(--space-2) var(--space-3);
   color: var(--color-text-secondary);

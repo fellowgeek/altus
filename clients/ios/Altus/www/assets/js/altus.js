@@ -1092,10 +1092,6 @@
           this.closeAllDropdowns();
           this.closeAllModals();
           this.closeMobileActionSheet();
-        } else if (e.key === '/' && document.activeElement !== this.dom.headerSearchInput) {
-          e.preventDefault();
-          if (searchPanel.hidden) toggleSearch();
-          else this.dom.headerSearchInput.focus();
         }
       });
 

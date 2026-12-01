@@ -55,6 +55,7 @@
             <li>Install Android SDK Platform 37.0 in SDK Manager. Use Studio’s bundled JDK, select the <strong>app</strong> configuration, and run it on a phone or tablet with Android 9 or later and a current WebView.</li>
             <li>Enter your Altus server’s HTTPS address and sign in with your password and any required authenticator code. Allow Nearby devices if Android asks for access to a local server.</li>
           </ol>
+          <p>If the connection fails, check the message below <strong>Server address</strong>. On the sign-in screen, <strong>Change server</strong> clears the saved server, credentials, and downloaded Favorites from this device.</p>
           <p>Altus saves an encrypted account token protected by Android Keystore. Your sign-in survives relaunches and network outages. Logging out clears the token, downloaded Favorites and account-bound uploads. If the server rotates the token, sign in again.</p>
           <h2 id="library">Use your library</h2>
           <ul>
@@ -63,6 +64,7 @@
             <li><strong>Share into Altus.</strong> Select Altus in Android’s Sharesheet, open the destination, then choose <strong>Upload shared files here</strong>.</li>
             <li><strong>Preview and share.</strong> Read text and Markdown or play audio in Altus. Other formats open in an installed viewer. Sharing grants read access to the selected copy.</li>
           </ul>
+          <p>The bar below the toolbar shows upload progress and disappears two seconds after the last transfer. Open <strong>+ / New</strong> to cancel the current upload or retry failed uploads.</p>
           <h2 id="differences">Platform differences</h2>
           <p>The app uses Android’s device lock and installed viewers. Downloads resume when you return to the app. Dedicated background playback, a separate biometric app lock, editing previews back into the library, tablet drag-and-drop, alternate launcher icons, and an external-display presentation are unavailable.</p>
           <p><a href="https://github.com/fellowgeek/altus/blob/main/clients/android/README.md#differences-from-iphone-and-ipad">Full feature comparison</a> · <a href="../privacy.html#android">Android privacy and Google scanner metadata</a> · <a href="development.html">Builds and tests</a></p>

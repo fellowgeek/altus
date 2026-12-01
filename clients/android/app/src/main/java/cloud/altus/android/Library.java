@@ -68,10 +68,7 @@ final class Library {
     synchronized void connect(Cloud old, String address) throws Exception {
         old.active();
         Cloud candidate = new Cloud(Cloud.address(address.trim()), null, network);
-        JSONObject probe = candidate.interactive(Cloud.API + "auth/csrfToken", "", vault);
-        if (probe.getInt("status") != 200 || !probe.getJSONObject("body").optBoolean("success") ||
-                probe.getJSONObject("body").optJSONObject("data") == null)
-            throw new IOException("This address did not return an Altus API response.");
+        candidate.probeServer();
         replace(old, candidate);
     }
 
@@ -88,6 +85,15 @@ final class Library {
         remove(new File(context.getCacheDir(), "camera"));
         inbox.purge(old.scope, old.user != null);
         activate(next);
+    }
+
+    synchronized void logout(Cloud cloud, String nextServer) throws Exception {
+        Request logout = cloud.logoutRequest();
+        replace(cloud, new Cloud(nextServer, null, network));
+        if (logout != null) files.execute(() -> {
+            try (Response ignored = network.newBuilder().followRedirects(false).followSslRedirects(false)
+                    .build().newCall(logout).execute()) { } catch (IOException ignored) { }
+        });
     }
 
     void rejected(Cloud old) throws Exception {
@@ -114,12 +120,7 @@ final class Library {
             if (!(get ? "GET" : "POST").equals(method)) throw new IOException("Invalid sign-in request.");
         }
         if (route.endsWith("/logout")) {
-            Request logout = cloud.logoutRequest();
-            replace(cloud, new Cloud(cloud.server, null, network));
-            if (logout != null) files.execute(() -> {
-                try (Response ignored = network.newBuilder().followRedirects(false).followSslRedirects(false)
-                        .build().newCall(logout).execute()) { } catch (IOException ignored) { }
-            });
+            logout(cloud, cloud.server);
             return json("status", 200, "body", json("success", true, "data", json("logged_out", true)));
         }
         try {

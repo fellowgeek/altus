@@ -4,7 +4,9 @@ function installAltusInbox(mobile, call) {
   const app = () => window.Altus;
   const report = error => app()?.showToast(error.message || 'Upload failed', 'error');
   let work = Promise.resolve();
-  let progressBar = null;
+  const progress = document.getElementById('mobileUploadProgress');
+  let hideTimer;
+  let fileIndex = 0;
   let activeID = null;
 
   function menuAction(label, action) {
@@ -14,6 +16,10 @@ function installAltusInbox(mobile, call) {
     button.hidden = true;
     document.getElementById('actionUploadFile').after(button);
     button.onclick = () => {
+      if (action === 'cancel') {
+        if (activeID) call('cancelUpload', { id: activeID }).catch(report);
+        return;
+      }
       const folder = app().state.currentFolderId;
       enqueue(() => process(action, folder));
     };
@@ -22,6 +28,7 @@ function installAltusInbox(mobile, call) {
 
   const shared = menuAction('Upload shared files here', 'shared');
   const retry = menuAction('Retry uploads', 'retry');
+  const cancel = menuAction('Cancel current upload', 'cancel');
 
   // Serialize batches as well as individual files. Picker dismissal and returning
   // to the app can both signal the same inbox update.
@@ -31,7 +38,7 @@ function installAltusInbox(mobile, call) {
   }
 
   mobile.uploadProgress = (id, fraction) => {
-    if (id === activeID && progressBar) progressBar.style.transform = 'scaleX(' + fraction + ')';
+    if (id === activeID && Number.isFinite(fraction)) progress.value = fileIndex + Math.min(1, Math.max(0, fraction));
   };
 
   function updateActions(items) {
@@ -56,47 +63,32 @@ function installAltusInbox(mobile, call) {
       return;
     }
 
-    const list = ui.dom.uploadQueueList;
-    list.replaceChildren();
-    ui.dom.uploadQueueWidget.classList.add('visible');
-    list.style.display = 'flex';
+    clearTimeout(hideTimer);
+    progress.max = files.length;
+    progress.removeAttribute('value');
+    progress.hidden = false;
     let completed = 0;
     const user = ui.state.user;
-    for (const [index, file] of files.entries()) {
-      if (!ui.state.user || ui.state.user.id !== user.id) break;
-      ui.dom.uploadQueueTitleText.textContent = 'Uploading ' + (index + 1) + ' of ' + files.length;
-      const row = ui.createQueueItemDOM(file);
-      list.prepend(row);
-      activeID = file.id;
-      progressBar = row.querySelector('.upload-progress-bar');
-      const icon = row.querySelector('.upload-item-status-icon');
-      const cancel = document.createElement('button');
-      cancel.className = 'btn-icon-subtle';
-      cancel.textContent = 'Cancel';
-      cancel.setAttribute('aria-label', 'Cancel upload of ' + file.name);
-      cancel.onclick = () => call('cancelUpload', { id: file.id }).catch(report);
-      row.querySelector('.upload-queue-item-info').append(cancel);
-      try {
-        await call('upload', { id: file.id, folder: file.folder ?? folder });
-        completed++;
-        progressBar.style.transform = 'scaleX(1)';
-        progressBar.classList.add('complete');
-        icon.textContent = 'check_circle';
-        icon.classList.add('success');
-      } catch (error) {
-        progressBar.classList.add('failed');
-        icon.textContent = 'error';
-        icon.classList.add('error');
-        icon.title = error.message;
-        ui.showToast(file.name + ' · ' + error.message, 'error');
-      } finally {
-        cancel.remove();
-        icon.classList.remove('pending');
-        activeID = null;
-        progressBar = null;
+    try {
+      for (const [index, file] of files.entries()) {
+        if (ui.state.user?.id !== user.id) break;
+        activeID = file.id;
+        fileIndex = index;
+        cancel.hidden = false;
+        try {
+          await call('upload', { id: file.id, folder: file.folder ?? folder });
+          completed++;
+        } catch (error) {
+          ui.showToast(file.name + ' · ' + error.message, 'error');
+        } finally {
+          activeID = null;
+          progress.value = index + 1;
+        }
       }
+    } finally {
+      cancel.hidden = true;
+      hideTimer = setTimeout(() => { progress.hidden = true; }, 2000);
     }
-    ui.dom.uploadQueueTitleText.textContent = completed + ' of ' + files.length + ' uploaded';
     if (completed) {
       void ui.refreshStorageUsage();
       await ui.fetchCurrentFolder();

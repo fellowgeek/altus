@@ -91,7 +91,7 @@
     window.ALTUS_INITIAL_USER = profile;
     if (offline) window.AltusMobile.syncStatus('Offline · Favorites on this device');
     const script = document.createElement('script');
-    script.src = 'assets/js/altus.js?v=10';
+    script.src = 'assets/js/altus.js?v=11';
     script.onload = () => {
       window.AltusMobile.matchIcon(document.documentElement.dataset.accent || 'blue');
       call('transferInfo').then(info => updateResume(info.pending)).catch(() => {});
@@ -100,7 +100,16 @@
       change.type = 'button';
       change.textContent = 'Change server';
       change.className = 'btn-secondary';
-      change.addEventListener('click', () => showServerForm());
+      change.addEventListener('click', async () => {
+        change.disabled = true;
+        try {
+          await call('disconnect');
+          location.reload();
+        } catch (error) {
+          change.disabled = false;
+          window.Altus.showToast(error.message, 'error');
+        }
+      });
       document.querySelector('#authLoginForm .modal-footer').prepend(change);
     };
     document.body.append(script);
@@ -153,10 +162,10 @@
     login.hidden = true;
     overlay.querySelector('.brand-logo > span').textContent = 'Connect to Altus';
     if (!document.getElementById('serverForm')) {
-      login.insertAdjacentHTML('beforebegin', `<form id="serverForm">
+      login.insertAdjacentHTML('beforebegin', `<form id="serverForm" novalidate>
         <div class="modal-body"><div class="form-group">
           <label class="form-label" for="serverAddress">Server address</label>
-          <input class="form-input" id="serverAddress" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" placeholder="cloud.example.com" required>
+          <input class="form-input" id="serverAddress" aria-describedby="serverError" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" placeholder="cloud.example.com" required>
           <span id="serverError" role="alert"></span>
         </div></div>
         <div class="modal-footer"><button class="btn-primary" type="submit">Connect</button></div>
@@ -164,13 +173,33 @@
       document.getElementById('serverForm').onsubmit = async event => {
         event.preventDefault();
         const button = event.target.querySelector('button');
-        button.disabled = true;
+        if (button.disabled) return;
+        const input = document.getElementById('serverAddress');
+        const warning = document.getElementById('serverError');
+        const address = input.value.trim();
+        warning.textContent = '';
         try {
-          await call('connect', { address: document.getElementById('serverAddress').value.trim() });
+          const url = new URL(address.includes('://') ? address : 'https://' + address);
+          if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.search || url.hash ||
+              /[\s\\]/.test(address)) throw new Error();
+        } catch {
+          warning.textContent = 'Enter the HTTPS address of your Altus server, for example https://cloud.example.com.';
+          input.setAttribute('aria-invalid', 'true');
+          input.focus();
+          return;
+        }
+        input.removeAttribute('aria-invalid');
+        input.readOnly = button.disabled = true;
+        button.textContent = 'Connecting…';
+        try {
+          await call('connect', { address });
           location.reload();
         } catch (error) {
-          document.getElementById('serverError').textContent = error.message;
-        } finally { button.disabled = false; }
+          warning.textContent = error.message || 'Could not connect. Check the address and your network, then try again.';
+        } finally {
+          input.readOnly = button.disabled = false;
+          button.textContent = 'Connect';
+        }
       };
     }
     document.getElementById('serverError').textContent = message;

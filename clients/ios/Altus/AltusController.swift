@@ -240,6 +240,9 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                 case "passwordInstead":
                     if client.faceIDLocked { client.clearSession() }
                     result = [:]
+                case "disconnect":
+                    client.disconnect()
+                    result = [:]
                 case "connect":
                     try await client.connect(fields["address"] as? String ?? "")
                     result = [:]

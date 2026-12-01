@@ -179,11 +179,11 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                 reply(id, new JSONObject(), "");
                 return;
             }
-            Executor pool = Arrays.asList("api", "connect", "state").contains(action) ? library.requests : library.files;
+            Executor pool = Arrays.asList("api", "connect", "disconnect", "state").contains(action) ? library.requests : library.files;
             pool.execute(() -> {
                 try {
                     JSONObject result = handle(cloud, action, args);
-                    if (!action.equals("api") && !action.equals("connect")) cloud.active();
+                    if (!action.equals("api") && !action.equals("connect") && !action.equals("disconnect")) cloud.active();
                     reply(id, result, "");
                 } catch (Exception e) {
                     if (e instanceof Cloud.Rejected && cloud.user != null) {
@@ -200,6 +200,10 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         cloud.active();
         switch (action) {
             case "state": return json("server", cloud.server);
+            case "disconnect":
+                library.logout(cloud, "");
+                ui(() -> { audio.stop(); return null; });
+                break;
             case "connect":
                 String address = args.getString("address");
                 if (!canReachServer(address, true)) throw new IOException("Allow Nearby devices in Android Settings to reach this local server.");

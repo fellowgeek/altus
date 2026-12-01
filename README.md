@@ -31,7 +31,7 @@ Already have files on the server? Copy them into `storage/` and choose **Quick S
 | iPhone and iPad | Save Favorites offline, scan documents, and send files to Altus from the Share Sheet. | [Run the iOS app and connect your device](clients/ios/README.md) |
 | Android phones and tablets | Browse, save Favorites offline, scan PDFs, and share files between apps. | [Build in Android Studio and connect your device](clients/android/README.md) |
 
-Both Apple clients are available from source today. A signed Mac download and an iPhone and iPad App Store release are planned. Android is available from source.
+Both Apple clients are available from source today. A signed Mac download and an iPhone and iPad App Store release are planned. Build the [Android client](clients/android/) from source using the [Android Studio setup guide](clients/android/README.md#run-from-android-studio).
 
 ## Go further
 

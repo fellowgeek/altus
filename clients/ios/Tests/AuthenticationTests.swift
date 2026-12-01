@@ -233,6 +233,57 @@ final class AuthenticationTests: XCTestCase {
         XCTAssertNil(open().profile)
     }
 
+    func testConnectionProbeExplainsFailuresAndPreservesServer() async {
+        let client = open()
+        let cases: [(String, (URLRequest) throws -> AuthProtocol.Reply)] = [
+            ("hostname", { _ in throw URLError(.cannotFindHost) }),
+            ("certificate", { _ in throw URLError(.serverCertificateUntrusted) }),
+            ("too long", { _ in throw URLError(.timedOut) }),
+            ("HTTP 503", { _ in .init(status: 503) }),
+            ("Altus API", { _ in .init(fields: [:]) })
+        ]
+        for (message, handler) in cases {
+            AuthProtocol.handler = handler
+            do {
+                try await client.connect("https://other.invalid")
+                XCTFail("Unexpectedly accepted the server")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains(message), error.localizedDescription)
+                XCTAssertEqual(client.server, server)
+            }
+        }
+    }
+
+    func testChangeServerForgetsPairingAndRemovesDownloadedFavorites() async throws {
+        let client = open()
+        defer { client.clearSession() }
+        try await pair(client)
+        let library = try XCTUnwrap(client.library)
+        let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                   appropriateFor: nil, create: false).appendingPathComponent(library.name)
+        try Data([42]).write(to: directory.appendingPathComponent("favorite.bin"))
+        let loggedOut = expectation(description: "Old server received logout")
+        AuthProtocol.handler = { req in
+            if req.url?.lastPathComponent == "logout" {
+                XCTAssertEqual(req.httpMethod, "POST")
+                XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "sid=first")
+                XCTAssertEqual(req.value(forHTTPHeaderField: "X-CSRF-Token"), "first")
+                loggedOut.fulfill()
+            }
+            throw URLError(.notConnectedToInternet)
+        }
+
+        client.disconnect()
+        XCTAssertNil(client.server)
+        XCTAssertNil(client.profile)
+        XCTAssertNil(client.library)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+        XCTAssertNil(defaults.url(forKey: "altus.server"))
+        // Even selecting the original server again must require a fresh sign-in.
+        XCTAssertNil(open().profile)
+        await fulfillment(of: [loggedOut], timeout: 3)
+    }
+
     func testOfflineLogoutForgetsTheTokenOnThisDevice() async throws {
         let initial = open()
         defer { initial.clearSession() }

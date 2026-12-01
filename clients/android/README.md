@@ -9,6 +9,8 @@ Browse a shared Altus library on a phone or tablet. Search, sort, switch between
 3. Choose **Run**, enter your server’s HTTPS base address, and sign in with your Altus username, password, and authenticator code if prompted. For a LAN server on Android 17 or later, allow **Nearby devices** when prompted.
 4. Open **Home**. On a narrow screen, use the menu for navigation and **+** for new items. Wide tablets keep navigation beside the library. The app follows the device’s light or dark appearance.
 
+If connection fails, the message below **Server address** explains what to check. Verify the hostname, HTTPS certificate, and base path. From the sign-in screen, **Change server** clears the saved address, device session, token, and downloaded Favorites immediately, even offline.
+
 Use a certificate trusted by the device. On the Android emulator, `10.0.2.2` reaches the development Mac. The server certificate must cover the address you enter. For an HTTPS server on the Mac’s port 443 with a certificate for localhost, run `adb reverse tcp:8443 tcp:443` and enter `https://localhost:8443`. A debug build can trust a development CA installed through Android Settings. Release builds use system trust anchors. [Server installation](../../docs/install.md)
 
 From this directory, run `./gradlew :app:assembleDebug` to build the APK at `app/build/outputs/apk/debug/app-debug.apk`. Install it on your selected device with Android Studio or `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Android distribution is currently from source.
@@ -20,6 +22,8 @@ After a completed password or two-factor sign-in, Altus encrypts the account API
 Star a file or folder while connected. A starred folder includes its descendants. A file’s action menu shows **Available offline** when its copy is ready. For a folder, open the sidebar and wait for **Favorites available offline** before disconnecting. Open **Favorites** to browse those copies. Favorites are read-only offline. Reopen the app to resume transfers, or use **Resume downloads** in the sidebar after a failure.
 
 ## Files, photos, and scans
+
+A thin bar below the toolbar tracks uploads and disappears two seconds after the last transfer finishes. Use **+ / New → Cancel current upload** to stop the active file, or **Retry uploads** to retry a failed transfer.
 
 - **Upload File** opens Android’s system picker. Select one or more documents. Altus stages them and uploads to the folder where you opened the picker. Name collisions keep both copies.
 - **Take a Photo** uses the device camera app. Accept the photo to upload its full-size JPEG.

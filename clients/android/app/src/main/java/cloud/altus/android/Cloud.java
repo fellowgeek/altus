@@ -64,6 +64,30 @@ final class Cloud {
         revision++;
     }
 
+    void probeServer() throws Exception {
+        Call probe = http.newCall(request(API + "auth/csrfToken").build());
+        probe.timeout().timeout(15, java.util.concurrent.TimeUnit.SECONDS);
+        try (Response response = probe.execute()) {
+            if (response.code() != 200)
+                throw new IOException("The server returned HTTP " + response.code() + ". Check the Altus base address and try again.");
+            JSONObject envelope = new JSONObject(response.peekBody(64 * 1024).string());
+            JSONObject data = envelope.optJSONObject("data");
+            if (!envelope.optBoolean("success") || data == null || data.optString("csrf_token").isEmpty())
+                throw new JSONException("Missing Altus session data");
+            takeSession(response, data);
+        } catch (JSONException e) {
+            throw new IOException("This address did not return an Altus API response. Check the Altus base address.", e);
+        } catch (java.net.UnknownHostException e) {
+            throw new IOException("Could not find that server. Check the hostname and your network connection.", e);
+        } catch (javax.net.ssl.SSLException e) {
+            throw new IOException("Could not establish a trusted HTTPS connection. Check the server address and certificate.", e);
+        } catch (InterruptedIOException e) {
+            throw new IOException("The server took too long to respond. Check the address and try again.", e);
+        } catch (java.net.SocketException e) {
+            throw new IOException("Could not reach the server. Check your connection and make sure the server is running.", e);
+        }
+    }
+
     synchronized JSONObject interactive(String path, String body, Vault vault) throws Exception {
         active();
         boolean bootstrap = path.endsWith("/csrfToken");

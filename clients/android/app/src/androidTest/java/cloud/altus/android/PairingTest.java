@@ -121,6 +121,40 @@ public class PairingTest {
         lib.account.retired = true;
     }
 
+    @Test public void connectionProbeExplainsHttpAndInvalidServerResponses() throws Exception {
+        for (int status : new int[]{503, 200}) {
+            OkHttpClient wrongServer = new OkHttpClient.Builder().addInterceptor(chain ->
+                    new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                            .code(status).message("Fixture").body(ResponseBody.create("<html></html>", MediaType.get("text/html"))).build()
+            ).build();
+            Library lib = new Library(context, wrongServer);
+            try {
+                lib.connect(lib.account, SERVER);
+                fail("Unexpectedly accepted the server");
+            } catch (IOException expected) {
+                assertTrue(expected.getMessage(), expected.getMessage().contains(status == 503 ? "HTTP 503" : "Altus API"));
+                assertEquals("", lib.account.server);
+            }
+        }
+    }
+
+    @Test public void changeServerOfflineRemovesPairingAndDownloadedFavoritesBeforeReconnect() throws Exception {
+        Library lib = pair();
+        Cloud previous = lib.account;
+        File directory = new File(context.getNoBackupFilesDir(), "accounts/" + previous.scope);
+        File favorite = new File(directory, "favorites/favorite.bin");
+        java.nio.file.Files.write(favorite.toPath(), new byte[]{42});
+        offline = true;
+
+        lib.logout(previous, "");
+        assertTrue(previous.retired);
+        assertFalse(directory.exists());
+        assertNull(new Vault(context).load());
+        Library reopened = new Library(context, network);
+        assertEquals("", reopened.account.server);
+        assertNull(reopened.account.user);
+    }
+
     @Test public void scannerCacheFileStagesAsPdfAndLogoutRemovesQueuedCopy() throws Exception {
         Library lib = pair();
         File pdf = new File(FilesLocal.directory(new File(context.getCacheDir(), "scanner")), "result.pdf");

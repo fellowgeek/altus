@@ -14,11 +14,15 @@ Browse your Altus library, scan documents into a folder, and download Favorites 
 
 4. Sign in with your Altus username, password, and authenticator code if prompted. Open **Home** to browse your folders.
 
+If connection fails, the message below **Server address** explains what to check. Verify the hostname, HTTPS certificate, and base path. From the sign-in screen, **Change server** clears the saved address, device session, token, and downloaded Favorites immediately, even offline.
+
 **For a physical device**, choose it as the run destination and use a server hostname reachable from the device with a certificate it trusts. In **Signing & Capabilities**, select your team for the app and Share Extension. Assign bundle identifiers your team can sign and enable the same App Group on both targets. If you change the group identifier, update both entitlements and the shared inbox constant. [App entitlements](Altus/Altus.entitlements) · [Extension entitlements](Share/Share.entitlements) · [Shared inbox](Altus/SharedInbox.swift)
 
 The app saves your account’s API token in this device’s Keychain after sign-in. It uses the token to renew expired sessions automatically, including after a relaunch. Signing out removes the saved token from this device. If the server rejects the token, sign in again. When upgrading from a version that saved only a session cookie, your current session works until it expires. Automatic renewal starts the next time you sign in with your password and any required authenticator code.
 
 ## Use it day to day
+
+A thin bar below the toolbar tracks uploads and disappears two seconds after the last transfer finishes. Use **+ / New → Cancel current upload** to stop the active file, or **Retry uploads** to retry a failed transfer.
 
 - **Take a photo.** Open the destination folder, tap **+ → Take a Photo**, then tap **Use Photo** after taking the picture. Altus uploads the JPEG to that folder.
 - **Upload or scan.** From **+**, pick a file or choose **Scan Document** to save the scanned pages as one PDF in the open folder.
