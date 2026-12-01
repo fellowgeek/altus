@@ -28,11 +28,8 @@ cd /opt/altus
 apt-get install -y --no-install-recommends nginx openssl shellcheck
 shellcheck /source/private/hurl/test.sh
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout /tmp/key.pem -out /tmp/cert.pem
-# Retain all native source/storage guards, but terminate TLS in this test server.
 sed -e 's|@ALTUS_ROOT@|/opt/altus|g' -e 's|@HOSTNAME@|localhost|g' \
-    -e 's|@LISTEN_ADDRESS@:8080|443 ssl|' \
-    -e '/root .*\/public;/a\    ssl_certificate /tmp/cert.pem;\n    ssl_certificate_key /tmp/key.pem;' \
-    -e 's|fastcgi_param HTTPS on;|fastcgi_param HTTPS $https;|' \
+    -e 's|@CERTIFICATE_PATH@|/tmp/cert.pem|g' -e 's|@KEY_PATH@|/tmp/key.pem|g' \
     /source/private/nginx.native.conf >/etc/nginx/sites-enabled/altus
 rm /etc/nginx/sites-enabled/default
 php-fpm8.5 -D

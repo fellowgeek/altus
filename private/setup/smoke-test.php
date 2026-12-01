@@ -5,7 +5,7 @@ if (PHP_SAPI !== 'cli' || !is_file('/.dockerenv') || getenv('ALTUS_SETUP_TEST') 
     exit(1);
 }
 $root = dirname(__DIR__, 2);
-$base = 'http://127.0.0.1:8080';
+$base = 'https://localhost';
 $cookie = '';
 $csrfToken = '';
 function request(string $path, string $method = 'GET', mixed $body = null): array {
@@ -14,11 +14,11 @@ function request(string $path, string $method = 'GET', mixed $body = null): arra
         request('/api/v1/auth/csrfToken');
     }
     $curl = curl_init($base . $path);
-    $headers = ['Host: altus.test'];
+    $headers = [];
     if ($csrfToken !== '') $headers[] = 'X-CSRF-Token: ' . $csrfToken;
     if (is_string($body)) $headers[] = 'Content-Type: application/json';
     curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true,
-        CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_CAINFO => '/tmp/cert.pem', CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers,
         CURLOPT_COOKIE => $cookie, CURLOPT_TIMEOUT => 30]);
     if ($body !== null) curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
     $response = curl_exec($curl);

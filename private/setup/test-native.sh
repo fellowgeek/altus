@@ -85,9 +85,13 @@ if ./setup.sh --php-version 8.3 --deploy-user deploy --no-start; then exit 1; fi
 if ./setup.sh --php-version "$series" --deploy-user deploy --storage /srv/different --no-start; then exit 1; fi
 [[ $(readlink -f storage) == /srv/altus-files ]]
 # Test the operator-supplied Nginx config only inside this disposable container.
-apt-get install -y --no-install-recommends nginx shellcheck
+apt-get install -y --no-install-recommends nginx openssl shellcheck
 shellcheck setup.sh private/setup/test-native.sh
-sed -e 's|@ALTUS_ROOT@|/opt/altus|g' -e 's|@LISTEN_ADDRESS@|127.0.0.1|g' -e 's|@HOSTNAME@|altus.test|g' /source/private/nginx.native.conf >/etc/nginx/sites-enabled/altus
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext 'subjectAltName=DNS:localhost' \
+    -keyout /tmp/key.pem -out /tmp/cert.pem
+sed -e 's|@ALTUS_ROOT@|/opt/altus|g' -e 's|@HOSTNAME@|localhost|g' \
+    -e 's|@CERTIFICATE_PATH@|/tmp/cert.pem|g' -e 's|@KEY_PATH@|/tmp/key.pem|g' \
+    /source/private/nginx.native.conf >/etc/nginx/sites-enabled/altus
 rm -f /etc/nginx/sites-enabled/default
 "php-fpm$series" -D
 nginx -t

@@ -139,7 +139,7 @@ package templates, preserving existing files. `sudo env NO_COLOR=1 ./setup.sh` d
 - Nginx defaults to `www-data`; a custom worker account needs matching static-file
   ACLs and FPM socket ownership in the managed pool configuration.
 - Login requires HTTPS because session cookies are secure. Follow
-  [Nginx and HTTPS](nginx.md), including the correct direct/proxy HTTPS parameter.
+  [Nginx and HTTPS](nginx.md) to check the site configuration.
 - Keep the 500 MB upload limit, 512 MB native request limit, and 300-second PHP
   timeout in mind when tuning a proxy. Do not weaken source/storage protections.
 

@@ -33,7 +33,7 @@ Usage: sudo ./setup.sh [options]
 
 Installs dependencies, creates an altus service account and isolated FPM pool,
 initializes a fresh SQLite database and random credentials, and preserves existing
-settings/data. Does not install/configure Nginx, TLS, firewall rules, or Tailscale.
+settings/data. Does not install/configure Nginx, TLS, or firewall rules.
 Root deployment requires typing yes after a security warning.
 HELP
 }

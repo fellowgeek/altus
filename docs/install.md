@@ -65,10 +65,9 @@ for a locally trusted HTTPS certificate. Start Docker before continuing.
 
 ## Ubuntu server installation
 
-You need an Ubuntu server, SSH access, a sudo-capable account, Git, and an HTTPS
-hostname with a trusted certificate or HTTPS proxy. Use a checkout owned by your
-normal deployment account. The installer configures PHP and dependencies; you
-configure Nginx and HTTPS separately.
+Use an Ubuntu server with SSH access, a sudo-capable account, and a hostname with
+a trusted TLS certificate. Clone Altus as your normal deployment account.
+The installer sets up PHP-FPM. You’ll configure Nginx to serve Altus over HTTPS.
 
 1. In your **server's SSH terminal**, choose a parent folder for the checkout:
 
@@ -107,9 +106,7 @@ configure Nginx and HTTPS separately.
 
    Rerunning setup keeps existing passwords and data; it does not reset accounts.
 
-4. Follow the short [Nginx and HTTPS guide](nginx.md), choosing direct HTTPS
-   or an HTTPS proxy. It includes a Tailscale-only option and explains every
-   placeholder. Then open **your configured HTTPS hostname**, choose **Open
+4. Enable the [Nginx HTTPS site](nginx.md). Then open **your configured HTTPS hostname**, choose **Open
    cloud**, and sign in as `user`. The footer **Login** link is for `admin` CMS
    administration. Change both passwords and enable two-factor authentication
    in account settings. HTTP sign-in will not work with secure session cookies.

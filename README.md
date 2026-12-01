@@ -11,7 +11,7 @@ Altus is a personal file library you host on your own computer or server. Upload
 | Where you want to run Altus | Start here |
 | --- | --- |
 | On your computer to try it out | [Set up local HTTPS and start Altus with Docker Compose](docs/install.md#local-development-with-docker) |
-| On an Ubuntu server for everyday use | [Install Altus on Ubuntu and connect your HTTPS hostname](docs/install.md#ubuntu-server-installation) |
+| On an Ubuntu server for everyday use | [Set up Nginx and PHP-FPM on Ubuntu](docs/install.md#ubuntu-server-installation) |
 
 If someone already hosts your library, ask them for its HTTPS address and your account details. You can connect directly from any client below.
 
