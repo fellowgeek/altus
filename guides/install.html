@@ -124,9 +124,9 @@ docker compose up -d web php
           <h2 id="ubuntu-server-installation">Ubuntu server installation</h2>
 
           <p>
-            You need an Ubuntu server, SSH access, a sudo-capable account, Git, and an HTTPS hostname with a
-            trusted certificate or HTTPS proxy. Use a checkout owned by your normal deployment account. The
-            installer configures PHP and dependencies; you configure Nginx and HTTPS separately.
+            Use an Ubuntu server with SSH access, a sudo-capable account, and a hostname with a trusted TLS
+            certificate. Clone Altus as your normal deployment account. The installer sets up PHP-FPM.
+            You’ll configure Nginx to serve Altus over HTTPS.
           </p>
 
           <ol>
@@ -170,8 +170,7 @@ sudo ./setup.sh --php-version 8.4 --add-php-ppa
             </li>
             <li>
               <p>
-                Follow the short <a href="nginx.html">Nginx and HTTPS guide</a>, choosing direct HTTPS or an
-                HTTPS proxy. It includes a Tailscale-only option and explains every placeholder. Then open
+                Enable the <a href="nginx.html">Nginx HTTPS site</a>. Then open
                 <strong>your configured HTTPS hostname</strong>, choose <strong>Open cloud</strong>, and sign
                 in as <code>user</code>. The footer <strong>Login</strong> link is for <code>admin</code> CMS
                 administration. Change both passwords and enable two-factor authentication in account
