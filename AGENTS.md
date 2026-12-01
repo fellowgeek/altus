@@ -28,6 +28,23 @@ Consult the Impeccable skill, [design system](DESIGN.md), and [product conventio
 - Update cache-buster query parameters when changing CSS or JavaScript. The server also stamps the main web assets using their modification times.
 - Verify light and dark themes, the responsive navigation, and touch targets of at least 48 × 48 CSS pixels on mobile viewports below 768 pixels.
 
+## Publish the GitHub Pages website
+
+Edit the public project website in [www/](www/) on `main`. GitHub Pages serves the root of `gh-pages`. After committing and pushing website changes to `main`, publish the contents of `www/` from the repository root:
+
+```sh
+git fetch origin main gh-pages &&
+pages_commit=$(git subtree split --prefix=www origin/main) &&
+git push origin "$pages_commit:refs/heads/gh-pages"
+```
+
+The push preserves the existing Pages history. If Git rejects it as a non-fast-forward, inspect the branch divergence before retrying. Verify that the published tree matches the source, then check the updated page on the live site after deployment:
+
+```sh
+git fetch origin gh-pages &&
+git diff --exit-code origin/main:www origin/gh-pages
+```
+
 ## Local verification
 
 Use the [installation instructions](docs/install.md) for a fresh checkout. Run the [server tests](docs/development.md#server-tests) against their disposable fixtures and the relevant [Linux](docs/development.md#linux-client-builds-and-tests) or [Apple client checks](docs/development.md#apple-client-builds-and-tests). Protect the operator’s live database, settings, and storage during testing.
