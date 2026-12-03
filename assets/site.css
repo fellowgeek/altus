@@ -228,7 +228,7 @@ main:focus {
   inset: -1.5%;
   background:
     linear-gradient(var(--sky-wash) 58%, var(--sky-horizon)),
-    url("cloudscape.webp") center bottom / cover no-repeat;
+    url("slowsky.webp") center / cover no-repeat;
   transform: translate3d(var(--sky-x, 0px), var(--sky-y, 0px), 0);
   transition: transform 620ms ease-out;
 }
