@@ -15,7 +15,7 @@ if (preg_match('@^/(?:themes|global)/[a-zA-Z0-9_./-]+\.(?:css|js|woff2|png|ico)$
 }
 if (str_starts_with($_SERVER['REQUEST_URI'], '/stream/')) {
     $_SESSION['User'] = (object) ['ID' => 1];
-    (new app\controllers\cStream())->serveFile((int) basename(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)));
+    (new app\controllers\cStream())->stream((object) ['id' => (int) basename($path), 'thumb' => $_GET['thumb'] ?? null]);
     exit;
 }
 if ($path === '/cms-image') {

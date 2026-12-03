@@ -94,6 +94,25 @@
     'csproj', 'vcxproj', 'xaml', 'webmanifest'
   ];
 
+  function showMp3Cover(file, icon, listView = false) {
+    const isMp3 = (file.EXTENSION || '').toLowerCase() === 'mp3' || file.MIME_TYPE === 'audio/mpeg';
+    if (!isMp3 || !icon || window.AltusMobile) return;
+
+    const image = document.createElement('img');
+    image.className = listView ? 'table-cover-img' : 'file-thumb-img grid-cover-img';
+    image.alt = '';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.classList.add('cover-loading');
+    image.addEventListener('load', () => {
+      icon.replaceWith(image);
+      image.classList.remove('cover-loading');
+    }, { once: true });
+    image.addEventListener('error', () => image.remove(), { once: true });
+    image.src = `/api/v1/files/${Number(file.ID)}/stream?thumb=1&v=${Number(file.MTIME) || 0}`;
+    icon.after(image);
+  }
+
   function getFileIconAndColor(mimeType, extension) {
     const ext = (extension || '').toLowerCase().replace(/^\./, '');
     const mime = (mimeType || '').toLowerCase();
@@ -104,7 +123,7 @@
     if (mime.startsWith('video/')) {
       return { icon: 'movie', color: 'var(--file-video)', isImage: false, typeLabel: (ext.toUpperCase() || 'Video') + ' Video' };
     }
-    if (mime.startsWith('audio/')) {
+    if (mime.startsWith('audio/') || ext === 'mp3') {
       return { icon: 'audiotrack', color: 'var(--file-audio)', isImage: false, typeLabel: (ext.toUpperCase() || 'Audio') + ' Audio' };
     }
     if (mime === 'application/pdf' || ext === 'pdf') {
@@ -1976,6 +1995,8 @@
           </div>
         `;
 
+        showMp3Cover(file, card.querySelector('.file-type-icon'));
+
         // Checkbox click
         const checkbox = card.querySelector('.item-checkbox');
         checkbox.addEventListener('click', (e) => {
@@ -2118,6 +2139,8 @@
             </button>
           </td>
         `;
+
+        showMp3Cover(file, row.querySelector('.table-file-icon'), true);
 
         const rowCb = row.querySelector('.row-select-checkbox');
         rowCb.addEventListener('click', (e) => {

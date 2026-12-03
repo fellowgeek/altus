@@ -265,8 +265,9 @@ class cStream extends \ohCRUD\DB {
 
         $mimeType = !empty($file->MIME_TYPE) ? $file->MIME_TYPE : mCloudFiles::detectMimeType($physicalPath);
 
+        $isMp3 = strtolower(pathinfo($physicalPath, PATHINFO_EXTENSION)) === 'mp3' || $mimeType === 'audio/mpeg';
         // Vector images (SVG) or non-GD environments fall back directly to inline stream
-        if ($mimeType === 'image/svg+xml' || !function_exists('imagecreatetruecolor')) {
+        if (!$isMp3 && ($mimeType === 'image/svg+xml' || !function_exists('imagecreatetruecolor'))) {
             $this->serveFile($fileId, false);
             return;
         }
@@ -298,9 +299,33 @@ class cStream extends \ohCRUD\DB {
         }
 
         // Inspect source image metadata
-        $imageInfo = @getimagesize($physicalPath);
-        if (!$imageInfo || empty($imageInfo[0]) || empty($imageInfo[1])) {
+        $cover = null;
+        if ($isMp3) {
+            $cover = \app\components\Mp3Cover::read($physicalPath);
+            if ($cover === null) {
+                header('Cache-Control: private, max-age=300');
+                http_response_code(204);
+                exit;
+            }
+        }
+        $imageInfo = $isMp3 ? getimagesizefromstring($cover) : @getimagesize($physicalPath);
+        $fallback = function () use ($isMp3, $cover, $imageInfo, $fileId) {
+            if ($isMp3) {
+                header("Content-Security-Policy: sandbox; default-src 'none'");
+                header('X-Content-Type-Options: nosniff');
+                header('Cache-Control: private, max-age=86400');
+                header('Content-Type: ' . $imageInfo['mime']);
+                echo $cover;
+                exit;
+            }
             $this->serveFile($fileId, false);
+        };
+        if ($isMp3 && !function_exists('imagecreatetruecolor')) {
+            $fallback();
+            return;
+        }
+        if (!$imageInfo || empty($imageInfo[0]) || empty($imageInfo[1])) {
+            $fallback();
             return;
         }
 
@@ -310,11 +335,11 @@ class cStream extends \ohCRUD\DB {
 
         // Guard against decompression bombs (> 64 megapixels)
         if (($origW * $origH) > 64000000) {
-            $this->serveFile($fileId, false);
+            $fallback();
             return;
         }
 
-        $sourceImage = match ($detectedMime) {
+        $sourceImage = $isMp3 ? @imagecreatefromstring($cover) : match ($detectedMime) {
             'image/jpeg' => @imagecreatefromjpeg($physicalPath),
             'image/png' => @imagecreatefrompng($physicalPath),
             'image/gif' => @imagecreatefromgif($physicalPath),
@@ -323,12 +348,12 @@ class cStream extends \ohCRUD\DB {
         };
 
         if (!$sourceImage) {
-            $this->serveFile($fileId, false);
+            $fallback();
             return;
         }
 
         // Handle EXIF orientation for JPEGs if exif extension is available
-        if ($detectedMime === 'image/jpeg' && function_exists('exif_read_data')) {
+        if (!$isMp3 && $detectedMime === 'image/jpeg' && function_exists('exif_read_data')) {
             $exif = @exif_read_data($physicalPath);
             $orientation = (int) ($exif['Orientation'] ?? 1);
             if ($orientation === 3) {
@@ -359,7 +384,7 @@ class cStream extends \ohCRUD\DB {
         $thumbImage = imagecreatetruecolor($newW, $newH);
         if (!$thumbImage) {
             unset($sourceImage);
-            $this->serveFile($fileId, false);
+            $fallback();
             return;
         }
 
@@ -394,7 +419,7 @@ class cStream extends \ohCRUD\DB {
         }
 
         // Fallback if cache directory wasn't writable
-        $this->serveFile($fileId, false);
+        $fallback();
     }
 
     /**

@@ -12,6 +12,23 @@ $samples = [
     ['video.mp4', 'video/mp4', '0123456789'],
     ['document.pdf', 'application/pdf', '%PDF-1.7'],
 ];
+// Build tiny ID3 tags around a real image so the thumbnail decoder runs.
+function syncSafeSize(int $size): string {
+    return pack('C4', ($size >> 21) & 127, ($size >> 14) & 127, ($size >> 7) & 127, $size & 127);
+}
+$cover = file_get_contents(__DIR__ . '/../hurl/Mona_Lisa.jpg');
+foreach ([2, 3, 4] as $version) {
+    $picture = ($version === 2 ? "\0JPG" : "\0image/jpeg\0") . "\x03\0" . $cover;
+    $size = strlen($picture);
+    $frame = match ($version) {
+        2 => 'PIC' . substr(pack('N', $size), 1),
+        3 => 'APIC' . pack('N', $size) . "\0\0",
+        4 => 'APIC' . syncSafeSize($size) . "\0\0",
+    };
+    $tag = $frame . $picture;
+    $samples[] = ["cover-v$version.mp3", 'audio/mpeg', 'ID3' . chr($version) . "\0\0" . syncSafeSize(strlen($tag)) . $tag . 'audio'];
+}
+$samples[] = ['plain.mp3', 'audio/mpeg', 'audio'];
 foreach ($samples as $index => [$name, $mime, $body]) {
     file_put_contents(__ALTUS_STORAGE_PATH__ . $name, $body);
     $pdo->prepare('INSERT INTO CloudFiles (ID, USER_ID, NAME, PATH, PATH_HASH, MIME_TYPE, SIZE, EXTENSION, MTIME) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?)')
@@ -28,6 +45,13 @@ foreach ($samples as $index => [$name, $mime, $body]) {
     check($response['headers']['x-content-type-options'] === 'nosniff', 'Missing nosniff');
     check(str_starts_with($response['headers']['content-disposition'], $index < 5 ? 'attachment;' : 'inline;'), 'Incorrect disposition: ' . $name);
 }
+foreach ([10, 11, 12] as $id) {
+    $thumb = httpRequest($base . '/stream/' . $id . '?thumb=1');
+    check($thumb['status'] === 200 && str_starts_with($thumb['headers']['content-type'], 'image/')
+        && getimagesizefromstring($thumb['body']), 'Missing embedded MP3 cover');
+}
+$noCover = httpRequest($base . '/stream/13?thumb=1');
+check($noCover['status'] === 204 && $noCover['body'] === '', 'Missing cover should leave the music icon visible');
 $range = httpRequest($base . '/stream/8', 'GET', ['Range: bytes=2-5']);
 check($range['status'] === 206 && $range['body'] === '2345', 'Media range streaming failed');
 check($range['headers']['content-range'] === 'bytes 2-5/10', 'Range metadata changed');
