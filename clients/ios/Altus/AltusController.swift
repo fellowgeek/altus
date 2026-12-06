@@ -293,7 +293,8 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                     guard let text = String(data: data, encoding: encoding) else { throw MobileError.message("Unsupported text encoding.") }
                     result = ["text": text]
                 case "thumbnail":
-                    result = ["src": try await client.thumbnail(OfflineLibrary.integer(fields["id"]))]
+                    let id = OfflineLibrary.integer(fields["id"])
+                    result = ["src": try await client.thumbnail(id, mp3Cover: fields["mp3Cover"] as? Bool == true)]
                 case "exportMany":
                     guard presentedViewController == nil, let rows = fields["files"] as? [LibraryRow], !rows.isEmpty else { throw MobileError.message("Select files to export.") }
                     var urls: [URL] = []

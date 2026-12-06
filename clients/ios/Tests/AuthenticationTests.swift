@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Security
+import UIKit
 import XCTest
 @testable import Altus
 
@@ -94,6 +95,82 @@ final class AuthenticationTests: XCTestCase {
         XCTAssertNil(fields["api_token"])
         XCTAssertNil(fields["csrf_token"])
         XCTAssertEqual((fields["user"] as? LibraryRow)?["id"] as? Int, 12)
+    }
+
+    private func coverPNG(width: Int, height: Int) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width: width, height: height)
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { $0.fill(CGRect(origin: .zero, size: size)) }
+    }
+
+    private func thumbnailSize(_ source: String) throws -> CGSize {
+        let prefix = "data:image/jpeg;base64,"
+        XCTAssertTrue(source.hasPrefix(prefix))
+        let data = try XCTUnwrap(Data(base64Encoded: String(source.dropFirst(prefix.count))))
+        return try XCTUnwrap(UIImage(data: data)).size
+    }
+
+    func testOnlineMP3CoverUsesAuthenticatedThumbnail() async throws {
+        let client = open()
+        defer { client.clearSession() }
+        try await pair(client)
+        let cover = coverPNG(width: 640, height: 400)
+        var response = AuthProtocol.Reply(contentType: "image/png", body: cover)
+        AuthProtocol.handler = { req in
+            XCTAssertEqual(req.url?.path, "/api/v1/files/41/stream")
+            XCTAssertEqual(req.url?.query, "thumb=1")
+            XCTAssertEqual(req.value(forHTTPHeaderField: "Cookie"), "sid=first")
+            return response
+        }
+        let source = try await client.thumbnail(41, mp3Cover: true)
+        XCTAssertEqual(try thumbnailSize(source), CGSize(width: 320, height: 200))
+
+        for missing in [AuthProtocol.Reply(status: 204, body: Data()), .init(contentType: "audio/mpeg", body: cover)] {
+            response = missing
+            do {
+                _ = try await client.thumbnail(41, mp3Cover: true)
+                XCTFail("Expected an unavailable cover")
+            } catch let error as MobileError {
+                XCTAssertEqual(error.localizedDescription, "Thumbnail unavailable.")
+            }
+        }
+    }
+
+    func testDownloadedMP3PrefersFrontCoverOfflineAfterRelaunch() async throws {
+        let paired = open()
+        defer { paired.clearSession() }
+        try await pair(paired)
+        let library = try XCTUnwrap(paired.library)
+        let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                    appropriateFor: nil, create: false).appendingPathComponent(library.name)
+        // ID3v2.3 APIC frames, a back cover followed by a front cover, then silent MPEG audio.
+        var tag = Data()
+        for (type, png) in [(UInt8(4), coverPNG(width: 40, height: 40)), (UInt8(3), coverPNG(width: 640, height: 400))] {
+            let picture = Data("\0image/png\0".utf8) + Data([type, 0]) + png
+            var size = UInt32(picture.count).bigEndian
+            tag += Data("APIC".utf8) + withUnsafeBytes(of: &size) { Data($0) } + Data([0, 0]) + picture
+        }
+        let tagSize = [21, 14, 7, 0].map { UInt8((tag.count >> $0) & 127) }
+        var mp3 = Data("ID3".utf8) + Data([3, 0, 0] + tagSize) + tag
+        let frame = Data([0xff, 0xfb, 0x90, 0x64]) + Data(repeating: 0, count: 413)
+        for _ in 0..<6 { mp3 += frame }
+        let row: LibraryRow = ["ID": 41, "NAME": "Track.MP3", "SIZE": mp3.count, "MTIME": 10]
+        let copy = FavoriteDownloads.Item(library: library.name, row: row).filename
+        try mp3.write(to: directory.appendingPathComponent(copy))
+        try JSONSerialization.data(withJSONObject: ["files": [row]]).write(to: directory.appendingPathComponent("library.json"))
+
+        let restored = open()
+        defer { restored.clearSession() }
+        AuthProtocol.handler = { _ in
+            XCTFail("A downloaded cover should be available without a server request")
+            throw URLError(.notConnectedToInternet)
+        }
+        let source = try await restored.thumbnail(41, mp3Cover: true)
+        XCTAssertEqual(try thumbnailSize(source), CGSize(width: 320, height: 200))
+        let asset = try await restored.audioAsset(41, file: row)
+        let duration = try await asset.load(.duration)
+        XCTAssertGreaterThan(duration.seconds, 0)
     }
 
     func testCastRelayServesOnlyQueuedAudioAndPrefersDownloadedFavorites() async throws {

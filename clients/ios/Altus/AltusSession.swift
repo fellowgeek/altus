@@ -571,24 +571,89 @@ final class AltusSession {
         return AVURLAsset(url: url, options: [AVURLAssetHTTPCookiesKey: cookies])
     }
 
-    func thumbnail(_ id: Int) async throws -> String {
+    func thumbnail(_ id: Int, mp3Cover: Bool = false) async throws -> String {
         guard id > 0, let scope = library, let server else { throw MobileError.message("Sign in to load thumbnails.") }
-        let source: CGImageSource?
+        let thumbnail: String?
         if let file = scope.localURL(id) {
-            source = CGImageSourceCreateWithURL(file as CFURL, nil)
+            if mp3Cover {
+                thumbnail = try await Self.embeddedCover(at: file)
+            } else {
+                thumbnail = Self.thumbnailImage(CGImageSourceCreateWithURL(file as CFURL, nil))
+            }
         } else {
             var components = URLComponents(url: server.appendingPathComponent("api/v1/files/\(id)/stream"), resolvingAgainstBaseURL: false)!
             components.queryItems = [URLQueryItem(name: "thumb", value: "1")]
-            let (file, response) = try await downloadWithSession(components.url!)
-            defer { try? FileManager.default.removeItem(at: file) }
-            guard (response as? HTTPURLResponse)?.statusCode == 200, scope === library else { throw CancellationError() }
-            source = CGImageSourceCreateWithURL(file as CFURL, nil)
+            let url = components.url!
+            if mp3Cover {
+                (thumbnail, _) = try await sendAuthenticated(URLRequest(url: url)) { request in
+                    try await Self.remoteCover(for: request, using: session)
+                }
+            } else {
+                let (file, response) = try await downloadWithSession(url)
+                defer { try? FileManager.default.removeItem(at: file) }
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw MobileError.message("Thumbnail unavailable.") }
+                thumbnail = Self.thumbnailImage(CGImageSourceCreateWithURL(file as CFURL, nil))
+            }
         }
+        guard scope === library else { throw CancellationError() }
+        guard let thumbnail else { throw MobileError.message("Thumbnail unavailable.") }
+        return thumbnail
+    }
+
+    // The server accepts up to 8 MiB of embedded ID3 data.
+    private nonisolated static let maxCoverBytes = 8 * 1024 * 1024
+
+    private nonisolated static func remoteCover(for request: URLRequest, using session: URLSession) async throws -> (String?, URLResponse) {
+        let (bytes, response) = try await session.bytes(for: request)
+        defer { bytes.task.cancel() }
+        // Older servers can return the audio stream for a thumbnail request.
+        guard (response as? HTTPURLResponse)?.statusCode == 200, response.mimeType?.hasPrefix("image/") == true,
+              response.expectedContentLength <= maxCoverBytes else { return (nil, response) }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < maxCoverBytes else { return (nil, response) }
+            data.append(byte)
+        }
+        return (coverImage(data), response)
+    }
+
+    private nonisolated static func embeddedCover(at file: URL) async throws -> String? {
+        let input = try FileHandle(forReadingFrom: file)
+        defer { try? input.close() }
+        guard let header = try input.read(upToCount: 10), header.count == 10, header.starts(with: "ID3".utf8) else { return nil }
+        // ID3 stores the tag length in four 7-bit bytes. Bound it before AVFoundation loads any pictures.
+        let sizeBytes = header.suffix(4)
+        guard sizeBytes.allSatisfy({ $0 < 128 }), sizeBytes.reduce(0, { ($0 << 7) | Int($1) }) <= maxCoverBytes else { return nil }
+
+        // Offline copies have extensionless names.
+        let asset = AVURLAsset(url: file, options: [AVURLAssetOverrideMIMETypeKey: "audio/mpeg"])
+        // commonMetadata exposes only one picture, which can be the back cover.
+        let entries = try await asset.loadMetadata(for: .id3Metadata)
+        var fallback: String?
+        for entry in entries where entry.commonKey == .commonKeyArtwork {
+            let attributes = try? await entry.load(.extraAttributes)
+            let front = attributes?[AVMetadataExtraAttributeKey(rawValue: "pictureType")] as? String == "Cover (front)"
+            guard front || fallback == nil, let data = try? await entry.load(.dataValue), let thumbnail = coverImage(data) else { continue }
+            if front { return thumbnail }
+            fallback = thumbnail
+        }
+        return fallback
+    }
+
+    private nonisolated static func coverImage(_ data: Data) -> String? {
+        guard data.count <= maxCoverBytes, let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= 16_000_000 / height else { return nil }
+        return thumbnailImage(source)
+    }
+
+    private nonisolated static func thumbnailImage(_ source: CGImageSource?) -> String? {
         guard let source, let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320,
             kCGImageSourceCreateThumbnailWithTransform: true
         ] as CFDictionary), let bytes = UIImage(cgImage: image).jpegData(compressionQuality: 0.75) else {
-            throw MobileError.message("Thumbnail unavailable.")
+            return nil
         }
         return "data:image/jpeg;base64," + bytes.base64EncodedString()
     }

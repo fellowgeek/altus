@@ -210,13 +210,33 @@
     return rect && rect.width && rect.height ? { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 } : {};
   }
 
+  async function loadThumbnail(target) {
+    const mp3Cover = target.hasAttribute('data-mp3-cover');
+    const id = target.dataset.thumbnail;
+    if (mp3Cover && offline && !offline.ready.includes(id)) return;
+    try {
+      const { src } = await call('thumbnail', { id: Number(id), mp3Cover });
+      if (!target.isConnected) return;
+      if (mp3Cover) {
+        const image = new Image();
+        image.className = target.classList.contains('table-file-icon') ? 'table-cover-img' : 'file-thumb-img grid-cover-img';
+        image.alt = '';
+        image.src = src;
+        await image.decode();
+        if (target.isConnected) target.replaceWith(image);
+      } else {
+        target.src = src;
+      }
+    } catch {
+      if (!mp3Cover) target.alt = 'Image';
+    }
+  }
+
   const thumbnails = new IntersectionObserver(entries => {
     for (const { isIntersecting, target } of entries) {
       if (!isIntersecting) continue;
       thumbnails.unobserve(target);
-      call('thumbnail', { id: Number(target.dataset.thumbnail) }).then(({ src }) => {
-        if (target.isConnected) target.src = src;
-      }).catch(() => { target.alt = 'Image'; });
+      if (target.isConnected) loadThumbnail(target);
     }
   });
 
@@ -283,7 +303,8 @@
     refreshConnection: refreshQuietly,
     get offline() { return !!offline; },
     loadThumbnails(container) {
-      container.querySelectorAll('[data-thumbnail]').forEach(img => thumbnails.observe(img));
+      thumbnails.disconnect();
+      container.querySelectorAll('[data-thumbnail]').forEach(target => thumbnails.observe(target));
     },
     async exportMany(files) {
       try { await call('exportMany', { files, offline: !!offline, anchor: anchor() }); }

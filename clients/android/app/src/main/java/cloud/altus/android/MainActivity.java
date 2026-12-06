@@ -267,7 +267,7 @@ public final class MainActivity extends androidx.fragment.app.FragmentActivity i
                     boolean utf16 = bytes.length > 1 && ((bytes[0] == -1 && bytes[1] == -2) || (bytes[0] == -2 && bytes[1] == -1));
                     return json("text", new String(bytes, utf16 ? StandardCharsets.UTF_16 : StandardCharsets.UTF_8));
                 } finally { remove(text.getParentFile()); }
-            case "thumbnail": return thumbnail(cloud, args.getLong("id"));
+            case "thumbnail": return thumbnail(cloud, args.getLong("id"), args.optBoolean("mp3Cover"));
             case "audio":
                 if (!requestLocalAccess(true)) throw new IOException("Allow Nearby devices in Android Settings to find Cast devices.");
                 return ui(() -> audio.command(cloud, args));
@@ -276,11 +276,13 @@ public final class MainActivity extends androidx.fragment.app.FragmentActivity i
         return new JSONObject();
     }
 
-    private JSONObject thumbnail(Cloud cloud, long id) throws Exception {
-        if (id <= 0 || cloud.user == null) throw new IOException("Select an image.");
+    private JSONObject thumbnail(Cloud cloud, long id, boolean mp3Cover) throws Exception {
+        if (id <= 0 || cloud.user == null) throw new IOException("Select a file.");
         File cached = library.favorites(cloud).cached(id);
         Bitmap bitmap = null;
-        if (cached != null) {
+        if (cached != null && mp3Cover) {
+            bitmap = Mp3Cover.fromFile(cached);
+        } else if (cached != null) {
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inJustDecodeBounds = true;
             BitmapFactory.decodeFile(cached.getPath(), opts);
@@ -289,14 +291,16 @@ public final class MainActivity extends androidx.fragment.app.FragmentActivity i
             while (Math.max(opts.outWidth, opts.outHeight) / opts.inSampleSize > 640) opts.inSampleSize *= 2;
             bitmap = BitmapFactory.decodeFile(cached.getPath(), opts);
         } else {
-            try (Response r = cloud.send(cloud.request(Cloud.API + "files/" + id + "/thumb").build())) {
-                if (r.isSuccessful() && r.body() != null) bitmap = BitmapFactory.decodeStream(r.body().byteStream());
+            try (Response r = cloud.send(cloud.request(Cloud.API + "files/" + id + "/thumb").header("Accept", "image/*").build())) {
+                if (mp3Cover) bitmap = Mp3Cover.fromThumbnail(r);
+                else if (r.isSuccessful() && r.body() != null) bitmap = BitmapFactory.decodeStream(r.body().byteStream());
             }
         }
         if (bitmap == null) throw new IOException("Image preview unavailable.");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 78, out);
-        bitmap.recycle();
+        try {
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 78, out)) throw new IOException("Image preview unavailable.");
+        } finally { bitmap.recycle(); }
         return json("src", "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
     }
 

@@ -104,8 +104,9 @@
     if (mime.startsWith('video/')) {
       return { icon: 'movie', color: 'var(--file-video)', isImage: false, typeLabel: (ext.toUpperCase() || 'Video') + ' Video' };
     }
-    if (mime.startsWith('audio/')) {
-      return { icon: 'audiotrack', color: 'var(--file-audio)', isImage: false, typeLabel: (ext.toUpperCase() || 'Audio') + ' Audio' };
+    if (mime.startsWith('audio/') || ext === 'mp3') {
+      const isMp3 = ext === 'mp3' || mime === 'audio/mpeg';
+      return { icon: 'audiotrack', color: 'var(--file-audio)', isImage: false, isMp3, typeLabel: (ext.toUpperCase() || 'Audio') + ' Audio' };
     }
     if (mime === 'application/pdf' || ext === 'pdf') {
       return { icon: 'picture_as_pdf', color: 'var(--file-pdf)', isImage: false, typeLabel: 'PDF Document' };
@@ -142,6 +143,20 @@
       return { icon: 'description', color: 'var(--file-doc)', isImage: false, typeLabel: (ext.toUpperCase() || 'Text') + ' Document' };
     }
     return { icon: 'draft', color: 'var(--file-default)', isImage: false, typeLabel: (ext ? ext.toUpperCase() + ' File' : 'Generic File') };
+  }
+
+  function fileThumbnailMarkup(file, listView = false) {
+    const extension = file.EXTENSION || file.NAME?.match(/\.([^.]+)$/)?.[1];
+    const { icon, color, isImage, isMp3 } = getFileIconAndColor(file.MIME_TYPE, extension);
+    const id = Number(file.ID);
+    if (isImage && !listView) {
+      const thumbVer = Number(file.MTIME) || 0;
+      return `<img class="file-thumb-img" ${window.AltusMobile ? `data-thumbnail="${id}"` : `src="/api/v1/files/${id}/stream?thumb=1&v=${thumbVer}"`}
+        alt="${escapeHtml(file.NAME)}" loading="lazy" decoding="async">`;
+    }
+    const cover = isMp3 && window.AltusMobile ? ` data-thumbnail="${id}" data-mp3-cover` : '';
+    const iconClass = listView ? 'table-file-icon' : 'file-type-icon';
+    return `<span class="material-symbols-outlined ${iconClass}" style="color: ${color};" aria-hidden="true"${cover}>${icon}</span>`;
   }
 
   const FOLDER_RAINBOW_SWATCHES = [
@@ -1745,6 +1760,7 @@
       } else {
         this.renderFilesGridView(files, container);
       }
+      window.AltusMobile?.loadThumbnails(container);
     }
 
     renderFilesGridView(files, container) {
@@ -1756,26 +1772,12 @@
         card.className = 'file-card';
         card.setAttribute('data-file-id', file.ID);
 
-        const { icon, color, isImage } = getFileIconAndColor(file.MIME_TYPE, file.EXTENSION);
-
-        let previewMarkup = '';
-        if (isImage) {
-          const thumbVer = Number(file.MTIME) || 0;
-          previewMarkup = `
-            <img class="file-thumb-img" ${window.AltusMobile ? `data-thumbnail="${Number(file.ID)}"` : `src="/api/v1/files/${file.ID}/stream?thumb=1&v=${thumbVer}"`} alt="${escapeHtml(file.NAME)}" loading="lazy" decoding="async">
-          `;
-        } else {
-          previewMarkup = `
-            <span class="material-symbols-outlined file-type-icon" style="color: ${color};">${icon}</span>
-          `;
-        }
-
         const isFav = !!Number(file.IS_FAVORITE);
 
         card.innerHTML = `
           ${isFav ? '<span class="favorite-mark material-symbols-outlined icon-filled" role="img" aria-label="Favorite">star</span>' : ''}
           <button type="button" class="file-thumb-wrap" aria-label="Preview ${escapeHtml(file.NAME)}">
-            ${previewMarkup}
+            ${fileThumbnailMarkup(file)}
           </button>
           <div class="file-card-body">
             <div class="file-card-title-row">
@@ -1801,7 +1803,6 @@
       });
 
       container.appendChild(grid);
-      window.AltusMobile?.loadThumbnails(grid);
     }
 
     renderFilesListView(files, container) {
@@ -1831,14 +1832,13 @@
         const row = document.createElement('tr');
         row.setAttribute('data-file-id', file.ID);
 
-        const { icon, color } = getFileIconAndColor(file.MIME_TYPE, file.EXTENSION);
         const isFav = !!Number(file.IS_FAVORITE);
 
         row.innerHTML = `
           <td>
             <div class="table-file-name-cell">
               ${isFav ? '<span class="favorite-mark material-symbols-outlined icon-filled" role="img" aria-label="Favorite">star</span>' : ''}
-              <span class="material-symbols-outlined table-file-icon" style="color: ${color};">${icon}</span>
+              ${fileThumbnailMarkup(file, true)}
               <span class="table-file-name" title="${escapeHtml(file.NAME)}">${escapeHtml(file.NAME)}</span>
             </div>
             ${this.resultPath(file)}
