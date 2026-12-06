@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AC5700000000000000000001 /* GoogleCastDynamic in Frameworks */ = {isa = PBXBuildFile; productRef = AC5700000000000000000002 /* GoogleCastDynamic */; };
 		9622CA16214867C4000FEAF1 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9622CA15214867C4000FEAF1 /* AppDelegate.swift */; };
 		9622CA18214867C4000FEAF1 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9622CA17214867C4000FEAF1 /* MainViewController.swift */; };
 		9622CA1B214867C4000FEAF1 /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 9622CA19214867C4000FEAF1 /* Main.storyboard */; };
@@ -16,6 +17,8 @@
 		A17300000000000000000001 /* AltusSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17200000000000000000001 /* AltusSession.swift */; };
 		A17300000000000000000002 /* OfflineLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17200000000000000000002 /* OfflineLibrary.swift */; };
 		A17300000000000000000003 /* Playback.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17200000000000000000003 /* Playback.swift */; };
+		AC5700000000000000000004 /* CastPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC5700000000000000000005 /* CastPlayback.swift */; };
+		AC5700000000000000000006 /* CastAudioRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC5700000000000000000007 /* CastAudioRelay.swift */; };
 		A17300000000000000000004 /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17200000000000000000004 /* SharedInbox.swift */; };
 		A17300000000000000000005 /* FavoriteDownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17200000000000000000005 /* FavoriteDownloads.swift */; };
 		A17400000000000000000002 /* www in Resources */ = {isa = PBXBuildFile; fileRef = A17400000000000000000001 /* www */; };
@@ -74,6 +77,8 @@
 		A17200000000000000000001 /* AltusSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AltusSession.swift; sourceTree = "<group>"; };
 		A17200000000000000000002 /* OfflineLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineLibrary.swift; sourceTree = "<group>"; };
 		A17200000000000000000003 /* Playback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Playback.swift; sourceTree = "<group>"; };
+		AC5700000000000000000005 /* CastPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastPlayback.swift; sourceTree = "<group>"; };
+		AC5700000000000000000007 /* CastAudioRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastAudioRelay.swift; sourceTree = "<group>"; };
 		A17200000000000000000004 /* SharedInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedInbox.swift; sourceTree = "<group>"; };
 		A17200000000000000000005 /* FavoriteDownloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoriteDownloads.swift; sourceTree = "<group>"; };
 		A17400000000000000000001 /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
@@ -94,6 +99,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AC5700000000000000000001 /* GoogleCastDynamic in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -131,6 +137,8 @@
 				A17200000000000000000001 /* AltusSession.swift */,
 				A17200000000000000000002 /* OfflineLibrary.swift */,
 				A17200000000000000000003 /* Playback.swift */,
+				AC5700000000000000000005 /* CastPlayback.swift */,
+				AC5700000000000000000007 /* CastAudioRelay.swift */,
 				A17200000000000000000005 /* FavoriteDownloads.swift */,
 				A17200000000000000000004 /* SharedInbox.swift */,
 				9622CA15214867C4000FEAF1 /* AppDelegate.swift */,
@@ -164,6 +172,7 @@
 				B00000000000000000000012 /* PBXTargetDependency */,
 			);
 			name = Altus;
+			packageProductDependencies = (AC5700000000000000000002 /* GoogleCastDynamic */,);
 			productName = Altus;
 			productReference = 9622CA12214867C4000FEAF1 /* Altus.app */;
 			productType = "com.apple.product-type.application";
@@ -226,6 +235,7 @@
 			);
 			mainGroup = 9622CA09214867C4000FEAF1;
 			productRefGroup = 9622CA13214867C4000FEAF1 /* Products */;
+			packageReferences = (AC5700000000000000000003 /* google-cast-ios-sdk */,);
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -270,6 +280,8 @@
 				A17300000000000000000001 /* AltusSession.swift in Sources */,
 				A17300000000000000000002 /* OfflineLibrary.swift in Sources */,
 				A17300000000000000000003 /* Playback.swift in Sources */,
+				AC5700000000000000000004 /* CastPlayback.swift in Sources */,
+				AC5700000000000000000006 /* CastAudioRelay.swift in Sources */,
 				A17300000000000000000005 /* FavoriteDownloads.swift in Sources */,
 				A17300000000000000000004 /* SharedInbox.swift in Sources */,
 				9622CA16214867C4000FEAF1 /* AppDelegate.swift in Sources */,
@@ -329,6 +341,22 @@
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		AC5700000000000000000003 /* google-cast-ios-sdk */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googlecast/google-cast-ios-sdk";
+			requirement = { kind = exactVersion; version = 4.8.6; };
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		AC5700000000000000000002 /* GoogleCastDynamic */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AC5700000000000000000003 /* google-cast-ios-sdk */;
+			productName = GoogleCastDynamic;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		9622CA22214867C6000FEAF1 /* Debug */ = {

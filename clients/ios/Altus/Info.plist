@@ -29,7 +29,12 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Use Face ID to unlock your saved Altus session.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connect to your Altus server on the local network.</string>
+	<string>Connect to your Altus server and find nearby Google Cast speakers and TVs.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_googlecast._tcp</string>
+		<string>_CC1AD845._googlecast._tcp</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

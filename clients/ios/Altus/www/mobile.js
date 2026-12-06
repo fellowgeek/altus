@@ -91,7 +91,7 @@
     window.ALTUS_INITIAL_USER = profile;
     if (offline) window.AltusMobile.syncStatus('Offline · Favorites on this device');
     const script = document.createElement('script');
-    script.src = 'assets/js/altus.js?v=11';
+    script.src = 'assets/js/altus.js?v=14';
     script.onload = () => {
       window.AltusMobile.matchIcon(document.documentElement.dataset.accent || 'blue');
       call('transferInfo').then(info => updateResume(info.pending)).catch(() => {});
@@ -292,11 +292,30 @@
     pickFiles() {
       call('pickFiles', { folder: window.Altus.state.currentFolderId }).catch(error => window.Altus.showToast(error.message, 'error'));
     },
-    async audio(command, payload = {}) {
-      if (command === 'open' && offline && !offline.ready.includes(String(payload.ID))) {
+    audioRequest: 0,
+    async openAudio(file, folderFiles) {
+      const request = ++this.audioRequest;
+      const available = row => !offline || offline.ready.includes(String(row.ID));
+      if (!available(file)) {
         window.Altus.showToast('This track has not finished downloading.', 'info');
         return;
       }
+      let rows;
+      try { rows = await folderFiles(); }
+      catch (error) {
+        if (request !== this.audioRequest || !window.Altus.state.user) return;
+        window.Altus.showToast('Could not load the folder. Playing the selected file.', 'info');
+        rows = [file];
+      }
+      if (request !== this.audioRequest || !window.Altus.state.user || !available(file)) return;
+      if (!rows.some(row => Number(row.ID) === Number(file.ID))) rows = [file, ...rows];
+      const tracks = rows.filter(available).map(({ID, NAME, SIZE, MTIME, MIME_TYPE}) => ({
+        ID: Number(ID), NAME, SIZE: Number(SIZE), MTIME, MIME_TYPE
+      }));
+      await this.audio('open', { ID: Number(file.ID), tracks, mode: this.player.mode.value });
+    },
+    async audio(command, payload = {}) {
+      if (command === 'stop') ++this.audioRequest;
       try { this.audioState(await call('audio', { ...payload, command })); }
       catch (error) { window.Altus.showToast(error.message, 'error'); }
     },
@@ -306,6 +325,19 @@
     },
     bindPlayer(player) {
       this.player = player;
+      player.mode = document.getElementById('audioMode');
+      player.mode.value = localStorage.getItem('altus_music_mode') || 'folder';
+      if (!player.mode.value) player.mode.value = 'folder';
+      player.mode.onchange = () => {
+        localStorage.setItem('altus_music_mode', player.mode.value);
+        this.audio('mode', { mode: player.mode.value });
+      };
+      player.previous = document.getElementById('audioPrevious');
+      player.next = document.getElementById('audioNext');
+      player.cast = document.getElementById('audioCast');
+      player.previous.onclick = () => this.audio('previous');
+      player.next.onclick = () => this.audio('next');
+      player.cast.onclick = () => this.audio('cast');
       document.getElementById('audioShareBtn').addEventListener('click', () => this.fileAction('export', this.currentTrack));
       player.play.addEventListener('click', () => this.audio(this.playing ? 'pause' : 'resume'));
       player.seek.addEventListener('change', () => this.audio('seek', { position: player.seek.valueAsNumber }));
@@ -319,9 +351,19 @@
       this.playing = state.playing;
       dock.panel.hidden = !state.id;
       dock.title.textContent = state.title;
-      dock.status.textContent = state.error;
+      if (state.id && state.mode) dock.mode.value = state.mode;
+      dock.previous.disabled = !state.hasPrevious;
+      dock.next.disabled = !state.hasNext;
+      dock.cast.firstElementChild.textContent = state.device ? 'cast_connected' : 'cast';
+      const castLabel = state.device ? 'Cast options for ' + state.device : 'Cast to a device';
+      dock.cast.setAttribute('aria-label', castLabel);
+      dock.cast.title = castLabel;
+      const status = state.error || (state.device ? 'Casting to ' + state.device : '');
+      if (dock.status.textContent !== status) dock.status.textContent = status;
+      dock.title.title = state.title;
       dock.playIcon.textContent = state.playing ? 'pause' : 'play_arrow';
-      dock.play.setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
+      dock.play.title = state.playing ? 'Pause' : 'Play';
+      dock.play.setAttribute('aria-label', dock.play.title);
       const clock = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
       dock.elapsed.textContent = clock(state.position);
       dock.duration.textContent = clock(state.duration);

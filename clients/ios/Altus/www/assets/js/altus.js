@@ -3018,7 +3018,7 @@
       if (type === 'unsupported' && sourceLanguage(extension, file.NAME)) type = 'code';
       if (window.AltusMobile && type !== 'markdown' && type !== 'code') {
         if (this.state.preview.isOpen) this.closePreview();
-        if (type === 'audio') return window.AltusMobile.audio('open', file);
+        if (type === 'audio') return window.AltusMobile.openAudio(file, () => this.folderAudioFiles(file));
         return window.AltusMobile.fileAction('preview', file);
       }
       if (type === 'audio') {
@@ -3249,6 +3249,15 @@
       container.appendChild(iframe);
       this.dom.previewStage.appendChild(container);
       this.dom.previewFooterInfo.textContent = `PDF Document • ${formatBytes(file.SIZE)}`;
+    }
+
+    async folderAudioFiles(file) {
+      const parent = Number(file.FOLDER_ID) || 0;
+      const inFolder = !this.state.librarySearch && this.state.activeNav !== 'favorites'
+        && Number(this.state.currentFolderId) === parent;
+      const rows = inFolder ? this.state.files : (await AltusAPI.getFiles(parent, this.state.sort)).data.files;
+      return this.sortFiles(rows.filter(row => Number(row.FOLDER_ID || 0) === parent
+        && getFilePreviewType(row.MIME_TYPE, row.EXTENSION || row.NAME.split('.').pop()) === 'audio'));
     }
 
     // Keep the media element mounted while its controls move between docks.

@@ -31,6 +31,12 @@ A thin bar below the toolbar tracks uploads and disappears two seconds after the
 - **Share into Altus** from another app. Open the destination folder, then choose **+ / New → Upload shared files here**. Failed uploads remain staged for **Retry uploads**. Canceling an active upload leaves it available for retry.
 - **Preview and share**. Read text and Markdown in Altus or listen with its audio controls. Other file types open in a compatible Android app. Use the file’s share action to grant another app read access to a copy.
 
+## Play a music folder
+
+Tap a track to start there. **Play folder** follows the folder’s current sort order, wraps to the beginning, and stops after every track has played once. **Shuffle folder** keeps the current track first and plays the others in random order. **Loop folder** repeats the folder. **One file once** plays only the file you opened. Altus remembers your chosen mode. When offline, the queue includes audio already downloaded from that folder.
+
+Tap the **Cast** icon beside the track controls and choose a speaker, TV, or speaker group on the same network. Cast discovery uses Google Play services. Allow **Nearby devices** when prompted. The phone streams the queued audio to the receiver over local Wi-Fi. It reads downloaded Favorites from storage and fetches other tracks through its authenticated Altus connection. This works with a server behind Tailscale when the phone is on the tailnet. Keep Altus open and the phone connected to Wi-Fi while it serves the queue. If Altus cannot open the local listener, it can request 24-hour file links from an updated server that the receiver can reach over trusted HTTPS. You can pause, seek, skip, or change playback mode from the phone. Disconnecting returns the current track to the phone, paused.
+
 ## Differences from iPhone and iPad
 
 | Feature | Android behavior |
@@ -39,12 +45,12 @@ A thin bar below the toolbar tracks uploads and disappears two seconds after the
 | App lock | The device screen lock protects access. The app has no additional biometric unlock prompt. |
 | Offline transfers | Downloads run while the app process is alive and resume on the next launch. Android may stop the process in the background. |
 | Previews and markup | Installed viewers handle photos, videos, PDFs, and office documents. Their edits do not write back into Altus. |
-| Audio | The in-app player opens a downloaded track. Lock-screen transport controls, streaming before the download finishes, and playback restoration after process death are unavailable. |
+| Audio | Local playback downloads each track as needed. The phone serves queued tracks to nearby Cast receivers. Lock-screen transport controls, streaming before the download finishes, and playback restoration after process death are unavailable. |
 | Import and export | The Android picker and Sharesheet support multiple files. The file action menu shares individual files. Tablet drag-and-drop import is unavailable. |
 | Display and icons | Tablets support split-screen resizing. Dedicated external-display presentation and accent-matched launcher icons are unavailable. |
 
 ## Privacy
 
-Open **Privacy policy** from sign-in or Settings for the Android statement, including while offline. Altus sends library traffic to your chosen server. Google’s ML Kit scanner processes pages on-device and sends Google usage and diagnostic metadata. The statement identifies the recipient, describes the metadata, and links to Google’s disclosures. [Android privacy statement](../../www/privacy.html#android)
+Open **Privacy policy** from sign-in or Settings for the Android statement, including while offline. Altus sends library traffic to your chosen server. The Cast SDK sends Google discovery and session diagnostics. Google’s ML Kit scanner processes pages on-device and sends Google usage and diagnostic metadata. The statement identifies the recipient, describes the metadata, and links to Google’s disclosures. [Android privacy statement](../../www/privacy.html#android)
 
 [Architecture](../../ARCHITECTURE.md#android) · [Builds and tests](../../docs/development.md#android-client-builds-and-tests)

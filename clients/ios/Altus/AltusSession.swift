@@ -526,6 +526,36 @@ final class AltusSession {
         scheduleFavorites()
     }
 
+    func castTickets(_ ids: [Int]) async throws -> [String: LibraryRow] {
+        guard let server, library != nil else { throw MobileError.message("Sign in to cast audio.") }
+        var request = URLRequest(url: server.appendingPathComponent("api/v1/cast/tickets"))
+        request.httpMethod = "POST"
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["ids": ids])
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (bytes, response) = try await sendAuthenticated(request) { try await session.data(for: $0) }
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let body = try? JSONSerialization.jsonObject(with: bytes) as? LibraryRow,
+              let data = body["data"] as? LibraryRow, let tracks = data["tracks"] as? [String: LibraryRow] else {
+            throw MobileError.message("Connect to an Altus server with Google Cast support.")
+        }
+        return tracks
+    }
+
+    func castAudioRange(_ id: Int, start: Int, count: Int) async throws -> (URL, HTTPURLResponse) {
+        guard let server, library != nil, id > 0 else { throw MobileError.message("Sign in to cast audio.") }
+        var request = URLRequest(url: server.appendingPathComponent("api/v1/files/\(id)/stream"))
+        request.setValue("bytes=\(start)-\(start + count - 1)", forHTTPHeaderField: "Range")
+        let (file, response) = try await sendAuthenticated(request, discard: { try? FileManager.default.removeItem(at: $0) }) {
+            try await session.download(for: $0)
+        }
+        guard let http = response as? HTTPURLResponse else {
+            try? FileManager.default.removeItem(at: file)
+            throw URLError(.badServerResponse)
+        }
+        return (file, http)
+    }
+
     func audioAsset(_ id: Int, file: LibraryRow) async throws -> AVURLAsset {
         guard id > 0, let server, let library else { throw MobileError.message("Sign in to play audio.") }
         let suffix = (file["NAME"] as? NSString)?.pathExtension ?? ""

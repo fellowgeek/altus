@@ -11,7 +11,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
     UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     private let network = NWPathMonitor()
     private var lastPath: NWPath.Status?
-    private let playback = Playback()
+    private let playback = FolderPlayback(session: .shared)
     private var previewURL: URL?
     private let exports = FileManager.default.temporaryDirectory.appendingPathComponent("AltusExports", isDirectory: true)
 
@@ -391,12 +391,7 @@ final class AltusController: MainViewController, QLPreviewControllerDataSource, 
                     try FileManager.default.removeItem(at: directory)
                     result = [:]
                 case "audio":
-                    if fields["command"] as? String == "open" {
-                        let id = OfflineLibrary.integer(fields["ID"])
-                        try await playback.open(id: id, name: fields["NAME"] as? String ?? "", size: OfflineLibrary.integer(fields["SIZE"]), asset: client.audioAsset(id, file: fields))
-                    } else {
-                        try playback.control(fields["command"] as? String ?? "", position: fields["position"] as? Double)
-                    }
+                    try playback.command(fields)
                     result = playback.state
                 case "preview", "export":
                     guard presentedViewController == nil else { throw MobileError.message("Close the open preview first.") }

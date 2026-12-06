@@ -24,7 +24,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import static cloud.altus.android.FilesLocal.*;
 
-public final class MainActivity extends androidx.activity.ComponentActivity implements Library.Events {
+public final class MainActivity extends androidx.fragment.app.FragmentActivity implements Library.Events {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String HOME = ORIGIN + "/assets/index.html";
     private static final int PICK = 1, PHOTO = 2, SCAN = 3;
@@ -57,9 +57,15 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
             } catch (java.net.UnknownHostException ignored) { }
         }
         if (!local) return true;
+        return requestLocalAccess(connecting);
+    }
+
+    private boolean requestLocalAccess(boolean interactive) throws Exception {
+        if (Build.VERSION.SDK_INT < 37 || checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) return true;
         CompletableFuture<Boolean> answer = ui(() -> {
             if (localAccess != null && !localAccess.isDone()) return localAccess;
-            if (requestedLocal && !connecting) return CompletableFuture.completedFuture(false);
+            if (requestedLocal && !interactive) return CompletableFuture.completedFuture(false);
             requestedLocal = true;
             localAccess = new CompletableFuture<>();
             localPermission.launch(android.Manifest.permission.ACCESS_LOCAL_NETWORK);
@@ -179,6 +185,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                 reply(id, new JSONObject(), "");
                 return;
             }
+            if ("audio".equals(action) && !"cast".equals(args.optString("command"))) {
+                // Web messages arrive on the UI thread in order. Only file preparation goes to the worker pool.
+                try { reply(id, audio.command(cloud, args), ""); }
+                catch (Exception e) { reply(id, new JSONObject(), message(e)); }
+                return;
+            }
             Executor pool = Arrays.asList("api", "connect", "disconnect", "state").contains(action) ? library.requests : library.files;
             pool.execute(() -> {
                 try {
@@ -257,8 +269,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
                 } finally { remove(text.getParentFile()); }
             case "thumbnail": return thumbnail(cloud, args.getLong("id"));
             case "audio":
-                File track = args.getString("command").equals("open") ? library.export(cloud, args) : null;
-                return ui(() -> audio.command(cloud, args, track));
+                if (!requestLocalAccess(true)) throw new IOException("Allow Nearby devices in Android Settings to find Cast devices.");
+                return ui(() -> audio.command(cloud, args));
             default: throw new IOException("Unknown Android action.");
         }
         return new JSONObject();
@@ -438,7 +450,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         closed = true;
         if (localAccess != null) localAccess.complete(false);
         if (library != null && library.events == this) library.events = null;
-        if (audio != null) audio.stop();
+        if (audio != null) audio.close();
         if (web != null) { ((ViewGroup) web.getParent()).removeView(web); web.destroy(); }
         super.onDestroy();
     }

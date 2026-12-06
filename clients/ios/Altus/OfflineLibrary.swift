@@ -182,6 +182,13 @@ final class OfflineLibrary {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    func localURL(for row: LibraryRow) -> URL? {
+        let item = FavoriteDownloads.Item(library: name, row: row)
+        guard versions[String(item.id)] == item.version, let url = localURL(item.id),
+              (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) == item.size else { return nil }
+        return url
+    }
+
     func audioURL(_ id: Int, extension suffix: String) throws -> URL? {
         guard let bytes = localURL(id) else { return nil }
         guard suffix.range(of: #"^[a-zA-Z0-9]{1,12}$"#, options: .regularExpression) != nil else {

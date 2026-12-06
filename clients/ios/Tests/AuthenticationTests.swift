@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Security
 import XCTest
@@ -8,6 +9,9 @@ private final class AuthProtocol: URLProtocol {
         var status = 200
         var fields: LibraryRow = [:]
         var cookie: String?
+        var contentType = "application/json"
+        var body: Data?
+        var headers: [String: String] = [:]
     }
 
     @MainActor static var handler: (URLRequest) throws -> Reply = { _ in throw URLError(.unsupportedURL) }
@@ -19,10 +23,11 @@ private final class AuthProtocol: URLProtocol {
         Task { @MainActor in
             do {
                 let reply = try Self.handler(request)
-                var headers = ["Content-Type": "application/json"]
+                var headers = reply.headers
+                headers["Content-Type"] = reply.contentType
                 if let cookie = reply.cookie { headers["Set-Cookie"] = "sid=\(cookie); Path=/; Secure; HttpOnly" }
                 let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: headers)!
-                let bytes = try JSONSerialization.data(withJSONObject: ["success": reply.status == 200, "data": reply.fields])
+                let bytes = try reply.body ?? JSONSerialization.data(withJSONObject: ["success": reply.status == 200, "data": reply.fields])
                 client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
                 client?.urlProtocol(self, didLoad: bytes)
                 client?.urlProtocolDidFinishLoading(self)
@@ -89,6 +94,113 @@ final class AuthenticationTests: XCTestCase {
         XCTAssertNil(fields["api_token"])
         XCTAssertNil(fields["csrf_token"])
         XCTAssertEqual((fields["user"] as? LibraryRow)?["id"] as? Int, 12)
+    }
+
+    func testCastRelayServesOnlyQueuedAudioAndPrefersDownloadedFavorites() async throws {
+        let paired = open()
+        defer { paired.clearSession() }
+        try await pair(paired)
+        let library = try XCTUnwrap(paired.library)
+        let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                    appropriateFor: nil, create: false).appendingPathComponent(library.name)
+        let cached: LibraryRow = ["ID": 41, "NAME": "Cached.mp3", "SIZE": 6, "MTIME": 12]
+        let online: LibraryRow = ["ID": 42, "NAME": "Online.mp3", "SIZE": 6, "MTIME": 13]
+        let filename = FavoriteDownloads.Item(library: library.name, row: cached).filename
+        try Data("abcdef".utf8).write(to: directory.appendingPathComponent(filename))
+        try JSONSerialization.data(withJSONObject: ["files": [cached]]).write(to: directory.appendingPathComponent("library.json"))
+        let client = open()
+        defer { client.clearSession() }
+        var upstreamRequests = 0
+        var allowUpstream = false
+        AuthProtocol.handler = { request in
+            XCTAssertTrue(allowUpstream, "A downloaded Favorite must work without contacting the server")
+            if request.url?.path == "/api/v1/auth/login" {
+                return .init(fields: ["user": self.user, "csrf_token": "renewed"], cookie: "renewed")
+            }
+            upstreamRequests += 1
+            XCTAssertEqual(request.url?.path, "/api/v1/files/42/stream")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Cookie"), "sid=renewed")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Range"), "bytes=2-4")
+            return .init(status: 206, contentType: "audio/mpeg", body: Data("CDE".utf8), headers: ["Content-Range": "bytes 2-4/6"])
+        }
+        let relay = try CastAudioRelay(peer: "127.0.0.1", rows: [cached, online], session: client)
+        try await relay.start()
+        defer { relay.stop() }
+        func fetch(_ url: URL, method: String = "GET", range: String? = nil) async throws -> (Data, HTTPURLResponse) {
+            var request = URLRequest(url: url)
+            request.httpMethod = method
+            request.setValue(range, forHTTPHeaderField: "Range")
+            let (data, reply) = try await URLSession.shared.data(for: request)
+            return (data, try XCTUnwrap(reply as? HTTPURLResponse))
+        }
+        let local = try relay.media(41).url
+        let head = try await fetch(local, method: "HEAD")
+        XCTAssertEqual(head.1.value(forHTTPHeaderField: "Content-Length"), "6")
+        XCTAssertTrue(head.0.isEmpty)
+        let suffix = try await fetch(local, range: "bytes=-3")
+        XCTAssertEqual(suffix.1.statusCode, 206)
+        XCTAssertEqual(suffix.0, Data("def".utf8))
+        let invalid = try await fetch(local, range: "bytes=8-")
+        XCTAssertEqual(invalid.1.statusCode, 416)
+        let missing = try await fetch(local.deletingLastPathComponent().appendingPathComponent("41"))
+        XCTAssertEqual(missing.1.statusCode, 404)
+        XCTAssertEqual(upstreamRequests, 0)
+        allowUpstream = true
+        let streamed = try await fetch(relay.media(42).url, range: "bytes=2-4")
+        XCTAssertEqual(streamed.0, Data("CDE".utf8))
+        XCTAssertEqual(streamed.1.value(forHTTPHeaderField: "Content-Range"), "bytes 2-4/6")
+        XCTAssertEqual(upstreamRequests, 1)
+    }
+
+    func testOfflineFolderPlaybackAdvancesWrapsAndStopsInEachMode() async throws {
+        let paired = open()
+        defer { paired.clearSession() }
+        try await pair(paired)
+        let library = try XCTUnwrap(paired.library)
+        let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: false).appendingPathComponent(library.name)
+        let recording = directory.appendingPathComponent("fixture.wav")
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8000, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 3200))
+        buffer.frameLength = buffer.frameCapacity
+        do { try AVAudioFile(forWriting: recording, settings: format.settings).write(from: buffer) }
+        let bytes = try Data(contentsOf: recording)
+        let rows: [LibraryRow] = try (1...3).map { id in
+            let row: LibraryRow = ["ID": id, "NAME": "Track \(id).wav", "SIZE": bytes.count, "MTIME": 10]
+            try bytes.write(to: directory.appendingPathComponent(FavoriteDownloads.Item(library: library.name, row: row).filename))
+            return row
+        }
+        try JSONSerialization.data(withJSONObject: ["files": rows]).write(to: directory.appendingPathComponent("library.json"))
+        let restored = open()
+        let player = FolderPlayback(session: restored)
+        defer { player.stop(); restored.clearSession() }
+        AuthProtocol.handler = { _ in throw URLError(.notConnectedToInternet) }
+
+        for mode in ["folder", "shuffle", "single", "loop"] {
+            var visited: [Int] = []
+            player.changed = { state in
+                if let id = state["id"] as? Int, id > 0, visited.last != id { visited.append(id) }
+            }
+            try player.command(["command": "open", "ID": 2, "tracks": rows, "mode": mode])
+            for _ in 0..<120 {
+                try await Task.sleep(for: .milliseconds(50))
+                if mode == "loop", visited.count >= 4 { break }
+                let state = player.state
+                if state["playing"] as? Bool == false, (state["position"] as? Double ?? 0) > 0.35,
+                   state["hasNext"] as? Bool == false { break }
+            }
+            XCTAssertEqual(player.state["error"] as? String, "", mode)
+            switch mode {
+            case "folder": XCTAssertEqual(visited, [2, 3, 1])
+            case "single": XCTAssertEqual(visited, [2])
+            case "loop": XCTAssertEqual(Array(visited.prefix(4)), [2, 3, 1, 2])
+            default:
+                XCTAssertEqual(visited.first, 2)
+                XCTAssertEqual(visited.sorted(), [1, 2, 3])
+            }
+            if mode != "loop" { XCTAssertEqual(player.state["playing"] as? Bool, false, mode) }
+            player.stop()
+        }
     }
 
     func testTOTPRelaunchAndExpiredMutationShareRenewal() async throws {

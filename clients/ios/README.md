@@ -30,4 +30,10 @@ A thin bar below the toolbar tracks uploads and disappears two seconds after the
 - **Read or listen offline.** Star a file or folder while connected and wait for **Available offline**. Open **Favorites** to preview downloaded files or play a track. Starring a folder includes its contents. Signing out clears the local downloads and saved session.
 - **Unlock with Face ID.** After signing in on a device with Face ID enrolled, choose **Use Face ID**. On a later cold launch, tap **Unlock with Face ID**. If Face ID is unavailable, **Use password** lets you clear the saved session and offline downloads and sign in again.
 
+## Play a music folder
+
+Tap a track to start there. **Play folder** follows the folder’s current sort order, wraps to the beginning, and stops after every track has played once. **Shuffle folder** keeps the current track first and plays the others in random order. **Loop folder** repeats the folder. **One file once** plays only the file you opened. Altus remembers your chosen mode. When offline, the queue includes audio already downloaded from that folder.
+
+Tap the **Cast** icon beside the track controls and choose a speaker, TV, or speaker group on the same network. Allow **Local Network** when prompted. The phone streams the queued audio to the receiver over local Wi-Fi. It reads downloaded Favorites from storage and fetches other tracks through its authenticated Altus connection. This works with a server behind Tailscale when the phone is on the tailnet. Keep Altus open and the phone connected to Wi-Fi while it serves the queue. If Altus cannot open the local listener, it can request 24-hour file links from an updated server that the receiver can reach over trusted HTTPS. You can pause, seek, skip, or change playback mode from the phone. Disconnecting returns the current track to the phone, paused.
+
 [How the mobile app works](../../ARCHITECTURE.md#iphone-and-ipad) · [Client tests](../../docs/development.md#apple-client-builds-and-tests) · [Altus project](../../README.md)

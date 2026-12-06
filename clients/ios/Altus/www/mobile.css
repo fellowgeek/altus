@@ -183,6 +183,24 @@
   width: var(--space-6);
 }
 .audio-player-header { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.audio-queue-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
+  align-items: center;
+  gap: var(--space-1);
+}
+.audio-queue-controls select {
+  min-width: 0;
+  height: var(--audio-control-size);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.audio-queue-controls button:disabled { opacity: .45; }
 .preview-stage { padding: 0; }
 .code-stage-container, .code-stage-container.is-markdown {
   max-width: none;
