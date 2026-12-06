@@ -36,6 +36,7 @@ final class CastAudioRelay {
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var paths: [String: Track] = [:]
     private var tracks: [Int: Track] = [:]
+    private(set) var transfer: CastTransfer?
 
     init(peer: String, rows: [LibraryRow], session: AltusSession) throws {
         guard let library = session.library else { throw MobileError.message("Sign in to cast audio.") }
@@ -110,7 +111,15 @@ final class CastAudioRelay {
         return (url, track.type)
     }
 
+    func prepareTransfer(to speaker: String, expired: @escaping () -> Void) {
+        let work = CastTransfer(total: tracks.values.reduce(Int64(0)) { $0 + Int64($1.size) }, speaker: speaker)
+        work.expired = expired
+        transfer = work
+    }
+
     func stop() {
+        transfer?.end()
+        transfer = nil
         stopped = true
         listener.cancel()
         starting?.resume(throwing: CancellationError())
@@ -255,6 +264,7 @@ final class CastAudioRelay {
             try Task.checkCancellation()
             if offset == bytes.lowerBound { try await Self.write(head, to: connection) }
             if let chunk { try await Self.write(chunk, to: connection) }
+            transfer?.sent(offset..<(offset + count), for: track.id)
             offset += count
         }
     }

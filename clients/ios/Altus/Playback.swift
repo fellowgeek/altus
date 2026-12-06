@@ -236,6 +236,12 @@ final class FolderPlayback {
             self?.error = "Could not connect to the Cast device."
             self?.publish()
         }
+        cast.transferExpired = { [weak self] in
+            guard let self, useCast else { return }
+            wantsPlay = false
+            error = "The background transfer ended. Tap Play to continue casting."
+            publish()
+        }
         cast.disconnected = { [weak self] in self?.returnToPhone(playing: false) }
         cast.updated = { [weak self] id, seconds, length, playing, ended, failed in
             guard let self, useCast, tracks.indices.contains(index) else { return }

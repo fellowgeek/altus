@@ -7,6 +7,41 @@ import XCTest
 
 @MainActor
 final class OfflineLibraryTests: XCTestCase {
+    func testFirstCastLoadPreloadsTheFollowingTrackAndPreservesHandoffPosition() throws {
+        let items = try [81, 82].map { id in
+            let url = try XCTUnwrap(URL(string: "http://127.0.0.1:4100/\(id)"))
+            return CastPlayback.queueItem(id: id, title: "Track \(id)", url: url, type: "audio/mpeg", tag: "folder")
+        }
+        let load = CastPlayback.queueLoad(items, loop: false, position: 19, playing: true)
+        let queue = try XCTUnwrap(load.queueData)
+        let tracks = try XCTUnwrap(queue.items)
+        XCTAssertEqual(tracks.map { $0.mediaInformation.contentID }, items.map { $0.mediaInformation.contentURL?.absoluteString })
+        XCTAssertEqual(tracks.count, 2)
+        XCTAssertTrue(tracks.allSatisfy { $0.autoplay && $0.preloadTime > 0 })
+        XCTAssertTrue(tracks.allSatisfy { !$0.startTime.isFinite || $0.startTime <= 0 })
+        XCTAssertEqual(queue.startIndex, 0)
+        XCTAssertEqual(queue.startTime, 19)
+        XCTAssertEqual(queue.repeatMode, .off)
+        XCTAssertEqual(load.startTime, 19)
+        XCTAssertEqual(load.autoplay, true)
+        let pausedLoop = CastPlayback.queueLoad(items, loop: true, position: 3, playing: false)
+        XCTAssertEqual(pausedLoop.autoplay, false)
+        XCTAssertEqual(pausedLoop.queueData?.repeatMode, .all)
+    }
+
+    func testBackgroundTransferCountsEachTrackByteOnceAcrossSeeksAndPreloading() {
+        guard #available(iOS 26, *) else { return }
+        let transfer = CastTransfer(total: 18, speaker: "Test speaker")
+        transfer.sent(5..<10, for: 1)
+        transfer.sent(0..<4, for: 2)
+        transfer.sent(3..<9, for: 1)
+        XCTAssertEqual(transfer.completed, 11)
+        transfer.sent(5..<10, for: 1)
+        transfer.sent(0..<3, for: 1)
+        transfer.sent(2..<8, for: 2)
+        XCTAssertEqual(transfer.completed, transfer.total)
+    }
+
     func testBundledWebInterfaceLoadsScriptsAndStyles() async throws {
         let controller = try XCTUnwrap(UIApplication.shared.connectedScenes
             .compactMap { ($0.delegate as? SceneDelegate)?.window?.rootViewController as? AltusController }

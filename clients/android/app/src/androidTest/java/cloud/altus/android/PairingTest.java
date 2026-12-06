@@ -1,6 +1,10 @@
 package cloud.altus.android;
 
 import android.content.*;
+import android.app.ActivityManager;
+import android.os.SystemClock;
+import androidx.lifecycle.Lifecycle;
+import com.google.android.gms.cast.*;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -27,6 +31,64 @@ public class PairingTest {
     private boolean challenge, offline, stale, deny, revoked;
     private int renewals;
     private byte[] audioBytes;
+
+    @Test public void initialCastQueuePreloadsTheNextTrackAndKeepsTheHandoffPosition() throws Exception {
+        List<MediaQueueItem> tracks = new ArrayList<>();
+        for (long id : new long[]{81, 82}) {
+            String url = "http://127.0.0.1:4100/" + id;
+            tracks.add(CastPlayback.queueItem(id, "Track " + id, url, "audio/mpeg", "folder"));
+        }
+        MediaLoadRequestData load = CastPlayback.queueLoad(tracks, false, 19000, true);
+        MediaQueueData queue = load.getQueueData();
+        assertEquals(2, queue.getItems().size());
+        for (int i = 0; i < tracks.size(); i++) {
+            MediaQueueItem item = queue.getItems().get(i);
+            assertEquals(tracks.get(i).getMedia().getContentId(), item.getMedia().getContentUrl());
+            assertTrue(item.getAutoplay());
+            assertTrue(item.getPreloadTime() > 0);
+            assertTrue(Double.isNaN(item.getStartTime()) || item.getStartTime() == 0);
+        }
+        assertEquals(0, queue.getStartIndex());
+        assertEquals(19000, queue.getStartTime());
+        assertEquals(19000, load.getCurrentTime());
+        assertEquals(Boolean.TRUE, load.getAutoplay());
+        assertEquals(MediaStatus.REPEAT_MODE_REPEAT_OFF, queue.getRepeatMode());
+        MediaLoadRequestData pausedLoop = CastPlayback.queueLoad(tracks, true, 3000, false);
+        assertEquals(MediaStatus.REPEAT_MODE_REPEAT_ALL, pausedLoop.getQueueData().getRepeatMode());
+        assertEquals(Boolean.FALSE, pausedLoop.getAutoplay());
+    }
+
+    @Test public void castRelayServesTheFollowingTrackWithItsActivityInTheBackground() throws Exception {
+        Library paired = pair();
+        JSONObject first = json("ID", 41, "NAME", "First.mp3", "MTIME", 12, "SIZE", 6);
+        JSONObject next = json("ID", 42, "NAME", "Next.mp3", "MTIME", 13, "SIZE", 6);
+        audioBytes = new byte[6];
+        CastAudioRelay relay = new CastAudioRelay(java.net.InetAddress.getLoopbackAddress(),
+                Arrays.asList(first, next), paired.account, paired);
+        Intent service = new Intent(context, CastRelayService.class).putExtra("speaker", "Test speaker");
+        try (ActivityScenario<MainActivity> activity = ActivityScenario.launch(MainActivity.class)) {
+            relay.start();
+            activity.onActivity(host -> host.startForegroundService(service));
+            ActivityManager manager = context.getSystemService(ActivityManager.class);
+            long deadline = SystemClock.elapsedRealtime() + 5000;
+            while (!relayInForeground(manager) && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(30);
+            assertTrue(relayInForeground(manager));
+            assertTrue(relayRequest(relay.url(relay.track(41)), "HEAD", null).contains("200 OK"));
+            activity.moveToState(Lifecycle.State.CREATED);
+            assertTrue(relayRequest(relay.url(relay.track(42)), "GET", "bytes=2-4").endsWith("CDE"));
+            assertTrue(relayInForeground(manager));
+        } finally {
+            context.stopService(service);
+            relay.stop();
+        }
+    }
+
+    private boolean relayInForeground(ActivityManager manager) {
+        for (ActivityManager.RunningServiceInfo service : manager.getRunningServices(Integer.MAX_VALUE)) {
+            if (service.service.getClassName().equals(CastRelayService.class.getName())) return service.foreground;
+        }
+        return false;
+    }
 
     @Before public void setup() throws Exception {
         Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();

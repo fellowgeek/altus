@@ -1,7 +1,9 @@
 package cloud.altus.android;
 
+import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import androidx.fragment.app.FragmentManager;
 import androidx.mediarouter.app.MediaRouteChooserDialogFragment;
 import androidx.mediarouter.app.MediaRouteControllerDialogFragment;
@@ -38,6 +40,10 @@ final class CastPlayback implements SessionManagerListener<CastSession> {
     private Boolean pendingPlay;
     private Long pendingSeek;
     private long observedID;
+    private long lastTrackID;
+    private boolean serviceActive;
+    private long nextServiceRefresh;
+    private boolean connecting;
     private final RemoteMediaClient.Callback callback = new RemoteMediaClient.Callback() {
         @Override public void onStatusUpdated() { report(); }
     };
@@ -73,6 +79,7 @@ final class CastPlayback implements SessionManagerListener<CastSession> {
     }
 
     boolean isConnected() { return session != null && session.isConnected() && remote != null; }
+    boolean isConnecting() { return connecting; }
     String deviceName() {
         return session != null && session.getCastDevice() != null ? session.getCastDevice().getFriendlyName() : "Cast device";
     }
@@ -96,15 +103,38 @@ final class CastPlayback implements SessionManagerListener<CastSession> {
         MediaInfo info = remote.getMediaInfo();
         JSONObject data = info == null ? null : info.getCustomData();
         if (status == null || data == null || !queueID.equals(data.optString("altusQueue"))) {
-            if (observedID != 0) listener.status(observedID, 0, 0, false, true, false);
-            observedID = 0;
+            if (observedID != 0 && observedID == lastTrackID && status == null) {
+                setRelayService(false);
+                listener.status(observedID, 0, 0, false, true, false);
+                observedID = 0;
+            }
             return;
         }
         observedID = data.optLong("id");
         int idle = status.getPlayerState() == MediaStatus.PLAYER_STATE_IDLE ? status.getIdleReason() : 0;
+        boolean ended = idle == MediaStatus.IDLE_REASON_FINISHED;
+        if (ended && (observedID != lastTrackID || status.getLoadingItemId() != MediaQueueItem.INVALID_ITEM_ID)) return;
+        if (idle != 0 || remote.isPaused()) setRelayService(false);
+        else if (relay != null && remote.isPlaying()) setRelayService(true);
         listener.status(observedID, Math.max(0, remote.getApproximateStreamPosition()),
                 Math.max(0, remote.getStreamDuration()), remote.isPlaying() || remote.isBuffering(),
-                idle == MediaStatus.IDLE_REASON_FINISHED, idle == MediaStatus.IDLE_REASON_ERROR);
+                ended, idle == MediaStatus.IDLE_REASON_ERROR);
+    }
+
+    private void setRelayService(boolean active) {
+        long now = SystemClock.elapsedRealtime();
+        Intent intent = new Intent(activity, CastRelayService.class);
+        if (active) {
+            if (now < nextServiceRefresh) return;
+            nextServiceRefresh = now + CastRelayService.LEASE_MILLIS / 2;
+            try { activity.startForegroundService(intent.putExtra("speaker", deviceName())); }
+            catch (IllegalStateException e) { return; } // Android can restrict a resume initiated in the background.
+        } else {
+            nextServiceRefresh = 0;
+            if (!serviceActive) return;
+            activity.stopService(intent);
+        }
+        serviceActive = active;
     }
 
     void load(Cloud cloud, List<JSONObject> tracks, boolean loop, long position, boolean playing) {
@@ -114,8 +144,11 @@ final class CastPlayback implements SessionManagerListener<CastSession> {
         pendingPlay = null;
         pendingSeek = null;
         observedID = 0;
+        lastTrackID = loop ? 0 : tracks.get(tracks.size() - 1).optLong("ID");
         String tag = queueID;
         java.net.InetAddress peer = session == null || session.getCastDevice() == null ? null : session.getCastDevice().getInetAddress();
+        if (!serviceActive) nextServiceRefresh = 0;
+        setRelayService(playing && peer != null);
         library.files.execute(() -> {
             CastAudioRelay local = null;
             try {
@@ -132,6 +165,7 @@ final class CastPlayback implements SessionManagerListener<CastSession> {
                     return;
                 }
                 relay = ready;
+                if (ready == null) setRelayService(false);
                 loadBatch(cloud, tracks, 0, loop, position, playing, tag);
             });
         });
@@ -168,23 +202,15 @@ final class CastPlayback implements SessionManagerListener<CastSession> {
                                 .encodedQuery(ticket.getString("query")).build().toString();
                         type = ticket.getString("type");
                     }
-                    MediaMetadata metadata = new MediaMetadata(MediaMetadata.MEDIA_TYPE_MUSIC_TRACK);
-                    metadata.putString(MediaMetadata.KEY_TITLE, track.getString("NAME"));
-                    MediaInfo info = new MediaInfo.Builder(url).setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-                            .setContentType(type).setMetadata(metadata)
-                            .setCustomData(json("altusQueue", tag, "id", id)).build();
-                    items.add(new MediaQueueItem.Builder(info).setAutoplay(true).build());
+                    items.add(queueItem(id, track.getString("NAME"), url, type, tag));
                 }
                 main.post(() -> {
                     if (!tag.equals(queueID) || remote == null || cloud.retired) return;
                     PendingResult<RemoteMediaClient.MediaChannelResult> request;
                     if (start == 0) {
-                        MediaQueueData queue = new MediaQueueData.Builder().setQueueType(MediaQueueData.MEDIA_QUEUE_TYPE_PLAYLIST)
-                                .setItems(items).setStartTime(position)
-                                .setRepeatMode(loop ? MediaStatus.REPEAT_MODE_REPEAT_ALL : MediaStatus.REPEAT_MODE_REPEAT_OFF).build();
                         submittedID = tag;
                         submittingLoad = true;
-                        request = remote.load(new MediaLoadRequestData.Builder().setQueueData(queue).setAutoplay(playing).build());
+                        request = remote.load(queueLoad(items, loop, position, playing));
                     } else {
                         request = remote.queueInsertItems(items.toArray(new MediaQueueItem[0]), MediaQueueItem.INVALID_ITEM_ID, null);
                     }
@@ -210,6 +236,21 @@ final class CastPlayback implements SessionManagerListener<CastSession> {
         });
     }
 
+    static MediaQueueItem queueItem(long id, String title, String url, String type, String tag) throws JSONException {
+        MediaMetadata metadata = new MediaMetadata(MediaMetadata.MEDIA_TYPE_MUSIC_TRACK);
+        metadata.putString(MediaMetadata.KEY_TITLE, title);
+        MediaInfo info = new MediaInfo.Builder(url).setContentUrl(url).setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
+                .setContentType(type).setMetadata(metadata).setCustomData(json("altusQueue", tag, "id", id)).build();
+        return new MediaQueueItem.Builder(info).setAutoplay(true).setPreloadTime(30).build();
+    }
+
+    static MediaLoadRequestData queueLoad(List<MediaQueueItem> items, boolean loop, long position, boolean playing) {
+        MediaQueueData queue = new MediaQueueData.Builder().setQueueType(MediaQueueData.MEDIA_QUEUE_TYPE_PLAYLIST)
+                .setItems(items).setStartIndex(0).setStartTime(position)
+                .setRepeatMode(loop ? MediaStatus.REPEAT_MODE_REPEAT_ALL : MediaStatus.REPEAT_MODE_REPEAT_OFF).build();
+        return new MediaLoadRequestData.Builder().setQueueData(queue).setCurrentTime(position).setAutoplay(playing).build();
+    }
+
     void control(String action, long position) {
         if (remote == null || queueID == null) return;
         if (preparing) {
@@ -220,7 +261,11 @@ final class CastPlayback implements SessionManagerListener<CastSession> {
         if (!queueID.equals(submittedID) || !ownsMedia()) return;
         switch (action) {
             case "pause": remote.pause(); break;
-            case "resume": remote.play(); break;
+            case "resume":
+                if (!serviceActive) nextServiceRefresh = 0;
+                if (relay != null) setRelayService(true);
+                remote.play();
+                break;
             case "seek": remote.seek(new MediaSeekOptions.Builder().setPosition(position).build()); break;
         }
     }
@@ -233,6 +278,7 @@ final class CastPlayback implements SessionManagerListener<CastSession> {
 
     void clear() {
         queueID = null;
+        setRelayService(false);
         if (relay != null) { relay.stop(); relay = null; }
         if (remote != null && ownsMedia()) remote.stop();
         submittedID = null;
@@ -254,12 +300,12 @@ final class CastPlayback implements SessionManagerListener<CastSession> {
         if (context != null) context.getSessionManager().removeSessionManagerListener(this, CastSession.class);
     }
 
-    @Override public void onSessionStarted(CastSession next, String id) { attach(next); listener.connected(); }
+    @Override public void onSessionStarted(CastSession next, String id) { attach(next); listener.connected(); connecting = false; }
     @Override public void onSessionResumed(CastSession next, boolean suspended) { attach(next); listener.connected(); report(); }
-    @Override public void onSessionEnded(CastSession old, int reason) { attach(null); clear(); listener.disconnected(); }
+    @Override public void onSessionEnded(CastSession old, int reason) { connecting = false; attach(null); clear(); listener.disconnected(); }
     @Override public void onSessionResumeFailed(CastSession old, int reason) { onSessionEnded(old, reason); }
-    @Override public void onSessionStartFailed(CastSession old, int reason) { listener.castError("Could not connect to the Cast device."); }
-    @Override public void onSessionStarting(CastSession next) { }
+    @Override public void onSessionStartFailed(CastSession old, int reason) { connecting = false; listener.castError("Could not connect to the Cast device."); }
+    @Override public void onSessionStarting(CastSession next) { connecting = true; }
     @Override public void onSessionResuming(CastSession next, String id) { }
     @Override public void onSessionSuspended(CastSession old, int reason) { }
     @Override public void onSessionEnding(CastSession old) { report(); }

@@ -44,7 +44,7 @@ final class AudioDock implements CastPlayback.Listener {
                     if (change < 0) hasFocus = false;
                     if (change < 0 && prepared && player.isPlaying()) {
                         player.pause();
-                        wantsPlay = false;
+                        if (!cast.isConnecting()) wantsPlay = false;
                         publish();
                     }
                 }).build();

@@ -19,6 +19,7 @@
 		A17300000000000000000003 /* Playback.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17200000000000000000003 /* Playback.swift */; };
 		AC5700000000000000000004 /* CastPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC5700000000000000000005 /* CastPlayback.swift */; };
 		AC5700000000000000000006 /* CastAudioRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC5700000000000000000007 /* CastAudioRelay.swift */; };
+		AC5700000000000000000008 /* CastTransfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC5700000000000000000009 /* CastTransfer.swift */; };
 		A17300000000000000000004 /* SharedInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17200000000000000000004 /* SharedInbox.swift */; };
 		A17300000000000000000005 /* FavoriteDownloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17200000000000000000005 /* FavoriteDownloads.swift */; };
 		A17400000000000000000002 /* www in Resources */ = {isa = PBXBuildFile; fileRef = A17400000000000000000001 /* www */; };
@@ -79,6 +80,7 @@
 		A17200000000000000000003 /* Playback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Playback.swift; sourceTree = "<group>"; };
 		AC5700000000000000000005 /* CastPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastPlayback.swift; sourceTree = "<group>"; };
 		AC5700000000000000000007 /* CastAudioRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastAudioRelay.swift; sourceTree = "<group>"; };
+		AC5700000000000000000009 /* CastTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastTransfer.swift; sourceTree = "<group>"; };
 		A17200000000000000000004 /* SharedInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedInbox.swift; sourceTree = "<group>"; };
 		A17200000000000000000005 /* FavoriteDownloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoriteDownloads.swift; sourceTree = "<group>"; };
 		A17400000000000000000001 /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
@@ -139,6 +141,7 @@
 				A17200000000000000000003 /* Playback.swift */,
 				AC5700000000000000000005 /* CastPlayback.swift */,
 				AC5700000000000000000007 /* CastAudioRelay.swift */,
+				AC5700000000000000000009 /* CastTransfer.swift */,
 				A17200000000000000000005 /* FavoriteDownloads.swift */,
 				A17200000000000000000004 /* SharedInbox.swift */,
 				9622CA15214867C4000FEAF1 /* AppDelegate.swift */,
@@ -282,6 +285,7 @@
 				A17300000000000000000003 /* Playback.swift in Sources */,
 				AC5700000000000000000004 /* CastPlayback.swift in Sources */,
 				AC5700000000000000000006 /* CastAudioRelay.swift in Sources */,
+				AC5700000000000000000008 /* CastTransfer.swift in Sources */,
 				A17300000000000000000005 /* FavoriteDownloads.swift in Sources */,
 				A17300000000000000000004 /* SharedInbox.swift in Sources */,
 				9622CA16214867C4000FEAF1 /* AppDelegate.swift in Sources */,
@@ -588,6 +592,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.altus.cloud.tests;
+				OTHER_LDFLAGS = ("$(inherited)", "-framework", GoogleCast);
 				PRODUCT_NAME = AltusTests;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -605,6 +610,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.altus.cloud.tests;
+				OTHER_LDFLAGS = ("$(inherited)", "-framework", GoogleCast);
 				PRODUCT_NAME = AltusTests;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
