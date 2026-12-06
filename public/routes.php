@@ -20,6 +20,9 @@ define('__OHCRUD_ALLOWED_ORIGINS_ENABLED__', true);
 // List of allowed remote origins for Cross-Origin Resource Sharing (CORS).
 define('__OHCRUD_ALLOWED_ORIGINS__', []);
 
+// This read-only endpoint authenticates each receiver request with a file-specific ticket.
+define('__ALTUS_CAST_MEDIA_ROUTE__', '/api/v1/cast/media/');
+
 // Define API endpoints and their corresponding controller classes.
 define('__OHCRUD_ENDPOINTS__', [
     __OHCRUD_BASE_API_ROUTE__ . '/admin/' => 'app\controllers\cAdmin',
@@ -41,6 +44,7 @@ define('__OHCRUD_ENDPOINTS__', [
     '/api/v1/sync/' => 'app\controllers\cSync',
     '/api/v1/folders/' => 'app\controllers\cFolders',
     '/api/v1/files/' => 'app\controllers\cCloudFiles',
+    '/api/v1/cast/' => 'app\controllers\cCast',
     '/api/v1/stream/' => 'app\controllers\cStream',
 
     /*

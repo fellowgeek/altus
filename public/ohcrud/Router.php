@@ -217,6 +217,19 @@ class Router extends \ohCRUD\Core {
             if (in_array($_SERVER['REMOTE_ADDR'], __OHCRUD_ALLOWED_IPS__) == false) return false;
         }
 
+        if (defined('__ALTUS_CAST_MEDIA_ROUTE__') && $GLOBALS['PATH'] === __ALTUS_CAST_MEDIA_ROUTE__
+            && in_array($this->requestMethod, ['GET', 'HEAD', 'OPTIONS'], true)) {
+            header('Access-Control-Allow-Origin: *');
+            header('Access-Control-Expose-Headers: Accept-Ranges, Content-Length, Content-Range');
+            if ($this->requestMethod === 'OPTIONS') {
+                header('Access-Control-Allow-Methods: GET, HEAD, OPTIONS');
+                header('Access-Control-Allow-Headers: Range');
+                http_response_code(204);
+                exit;
+            }
+            return true;
+        }
+
         $origin = strtolower($_SERVER['HTTP_ORIGIN'] ?? '');
         if ($origin === '' && !empty($_SERVER['HTTP_REFERER'])) {
             $parts = parse_url($_SERVER['HTTP_REFERER']);

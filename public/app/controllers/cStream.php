@@ -108,6 +108,10 @@ class cStream extends \ohCRUD\DB {
             return;
         }
 
+        $this->serveIndexedFile($file, $asDownload, $lock ?? null);
+    }
+
+    public function serveIndexedFile(object $file, bool $asDownload, $lock = null, ?string $castAudioType = null) {
         $physicalPath = cFolders::resolvePhysicalPath($file->PATH);
         if ($physicalPath === false || !file_exists($physicalPath) || !is_readable($physicalPath)) {
             $this->setOutputType(\ohCRUD\Core::OUTPUT_JSON);
@@ -117,7 +121,7 @@ class cStream extends \ohCRUD\DB {
         }
 
         $fileSize = filesize($physicalPath);
-        $mimeType = !empty($file->MIME_TYPE) ? $file->MIME_TYPE : mCloudFiles::detectMimeType($physicalPath);
+        $mimeType = $castAudioType ?? ($file->MIME_TYPE ?: mCloudFiles::detectMimeType($physicalPath));
         $fileName = $file->NAME;
 
         // Clean output buffers
@@ -147,7 +151,7 @@ class cStream extends \ohCRUD\DB {
             'video/mp4', 'video/webm', 'video/quicktime', 'audio/mpeg', 'audio/wav',
             'audio/ogg', 'audio/mp4', 'audio/flac', 'application/pdf', 'text/plain',
         ];
-        if (!in_array($normalizedMime, $inlineTypes, true)) {
+        if ($castAudioType === null && !in_array($normalizedMime, $inlineTypes, true)) {
             $asDownload = true;
         }
 
@@ -173,13 +177,14 @@ class cStream extends \ohCRUD\DB {
         header('Content-Type: ' . $mimeType);
         header('Content-Disposition: inline; filename="' . rawurlencode($fileName) . '"; filename*=UTF-8\'\'' . rawurlencode($fileName));
         header('Accept-Ranges: bytes');
-        header('Cache-Control: private, max-age=86400');
+        header($castAudioType === null ? 'Cache-Control: private, max-age=86400' : 'Cache-Control: private, no-store');
 
         $range = $_SERVER['HTTP_RANGE'] ?? null;
 
         // Non-range request: stream entire file
         if (empty($range) || !preg_match('/^bytes=(\d*)-(\d*)$/', $range, $matches)) {
             header('Content-Length: ' . $fileSize);
+            if (($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD') exit;
             $fp = fopen($physicalPath, 'rb');
             if ($fp) {
                 while (!feof($fp)) {
@@ -213,6 +218,7 @@ class cStream extends \ohCRUD\DB {
         header('HTTP/1.1 206 Partial Content');
         header("Content-Range: bytes {$start}-{$end}/{$fileSize}");
         header('Content-Length: ' . $length);
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD') exit;
 
         $fp = fopen($physicalPath, 'rb');
         if ($fp) {

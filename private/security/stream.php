@@ -77,4 +77,31 @@ check(str_starts_with($spoofedPdf['headers']['content-disposition'], 'attachment
 $cmsImage = httpRequest($base . '/cms-image');
 check($cmsImage['status'] === 200 && $cmsImage['headers']['content-disposition'] === 'attachment'
     && $cmsImage['headers']['content-security-policy'] === "sandbox; default-src 'none'", 'CMS image route bypassed active-content protection');
-echo "PASS: active documents remain sandboxed downloads; native PDF viewing, MIME spoof protection, and byte ranges verified.\n";
+// A Cast receiver has no Altus cookies. Its ticket covers one current audio file.
+$core = new ohCRUD\Core();
+$pdo->prepare('INSERT INTO Users (ID, PERMISSIONS, STATUS, HASH, TOKEN) VALUES (1, 2, 1, ?, ?)')
+    ->execute([str_repeat('a', 40), $core->encryptText(str_repeat('b', 40))]);
+$issue = $base . '/api/v1/cast/tickets';
+$body = json_encode(['ids' => [6, 10, 13]]);
+check(httpRequest($issue, 'POST', ['Content-Type: application/json'], $body)['status'] === 401, 'Cast issuance requires sign-in');
+$reply = httpRequest($issue, 'POST', ['Content-Type: application/json', 'Token: ' . str_repeat('a', 40) . str_repeat('b', 40)], $body);
+$tracks = json_decode($reply['body'], true)['data']['tracks'] ?? [];
+check($reply['status'] === 200 && isset($tracks[10], $tracks[13]) && !isset($tracks[6]), 'Tickets must include only requested audio files');
+$media = $base . '/api/v1/cast/media?';
+$query = $tracks[13]['query'];
+$origin = ['Origin: https://www.gstatic.com'];
+$range = httpRequest($media . $query, 'GET', array_merge($origin, ['Range: bytes=1-3']));
+check($range['status'] === 206 && $range['body'] === 'udi' && $range['headers']['content-type'] === 'audio/mpeg'
+    && $range['headers']['access-control-allow-origin'] === '*' && $range['headers']['content-range'] === 'bytes 1-3/5', 'Receiver range failed');
+check(httpRequest($media . $query, 'HEAD', $origin)['headers']['content-length'] === '5', 'Receiver HEAD failed');
+check(httpRequest($media . $query, 'OPTIONS', $origin)['status'] === 204, 'Receiver CORS preflight failed');
+check(httpRequest($base . '/api/v1/files/13/stream', 'GET', $origin)['status'] === 403, 'Ordinary streams must retain their origin policy');
+parse_str($query, $params);
+foreach ([['id' => 10], ['expires' => time() - 1], ['ticket' => '']] as $change) {
+    check(httpRequest($media . http_build_query(array_merge($params, $change)))['status'] === 403, 'Invalid Cast ticket was accepted');
+}
+$pdo->exec('UPDATE CloudFiles SET MTIME=MTIME+1 WHERE ID=13');
+check(httpRequest($media . $query)['status'] === 403, 'Ticket survived a file revision');
+$pdo->exec('UPDATE Users SET STATUS=0 WHERE ID=1');
+check(httpRequest($media . $tracks[10]['query'])['status'] === 403, 'Disabled account retained Cast access');
+echo "PASS: active documents remain sandboxed downloads; native PDF viewing, byte ranges, and file-scoped Cast receiver access verified.\n";
