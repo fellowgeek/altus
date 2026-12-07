@@ -81,10 +81,12 @@
           <p>
             The Linux, Mac, Android, iPhone, and iPad clients request the account’s API token at interactive sign-in. If the
             account requires two-factor authentication, the server returns the token after it verifies the
-            authenticator code. Linux stores it in the desktop keyring through Secret Service. macOS uses
+            authenticator code. The Linux desktop client stores it through Secret Service. The Linux CLI
+            uses an owner-only file in its state directory. macOS uses
             the login keychain. iOS and iPadOS use the device Keychain with optional Face ID protection. Android encrypts the token with a device Keystore key. Each client uses its saved token to obtain new sessions. An administrator can refresh account secrets in the
             CMS. Rotating the account token requires paired clients to authenticate again when they next need
             a session. <a href="linux.html#connect">Linux keyring access</a> ·
+            <a href="linux.html#headless-linux">Linux CLI setup</a> ·
             <a href="mac.html#why-macos-asks-for-a-keychain-password">Mac Keychain access</a> ·
             <a href="development.html">Cloud API</a>
           </p>

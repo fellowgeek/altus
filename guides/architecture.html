@@ -171,9 +171,11 @@
 
           <p>
             Interactive pairing requests the account’s API token after successful sign-in, including any
-            required two-factor challenge. Linux stores that token in a Secret Service keyring, and macOS uses the
+            required two-factor challenge. The Linux desktop app stores that token in a Secret Service
+            keyring, the Linux CLI uses an owner-only file in its state directory, and macOS uses the
             login keychain. Each client uses its saved token to renew its session. Transfers use the resulting session cookie and CSRF token. Rotating the account token
-            affects clients relying on it for renewal. <a href="mac.html">Mac connection and sync modes</a> ·
+            affects clients relying on it for renewal. <a href="linux.html#headless-linux">Linux CLI setup</a> ·
+            <a href="mac.html">Mac connection and sync modes</a> ·
             <a href="https://github.com/fellowgeek/altus/blob/main/clients/macos/Altus/Cloud.swift"
               >Mac network client</a
             >
