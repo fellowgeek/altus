@@ -61,6 +61,40 @@ final class OfflineLibraryTests: XCTestCase {
         XCTFail("The bundled scripts and styles did not load in the app web view.")
     }
 
+    func testParentFolderTileKeepsItsHeightWhenAlone() async throws {
+        let controller = try XCTUnwrap(UIApplication.shared.connectedScenes
+            .compactMap { ($0.delegate as? SceneDelegate)?.window?.rootViewController as? AltusController }
+            .first)
+        let script = """
+            (() => {
+                if (document.readyState !== 'complete' || !document.querySelector('.folders-grid')) return null;
+                const grid = document.createElement('div');
+                grid.className = 'folders-grid';
+                grid.style.cssText = 'position:absolute; visibility:hidden; width:320px';
+                grid.innerHTML = '<button type="button" class="folder-card folder-card-parent"><span class="folder-card-main"><span class="folder-name">Up one level</span></span></button>';
+                document.body.append(grid);
+                try {
+                    const parent = grid.firstElementChild;
+                    const alone = parent.getBoundingClientRect().height;
+                    grid.insertAdjacentHTML('beforeend', '<div class="folder-card"><div class="folder-card-main"><span class="folder-name">Photos</span></div><div class="folder-actions-row"><button class="folder-menu-btn">More</button></div></div>');
+                    return [alone, parent.getBoundingClientRect().height, grid.lastElementChild.getBoundingClientRect().height];
+                } finally {
+                    grid.remove();
+                }
+            })()
+            """
+        for _ in 0..<100 {
+            if let heights = try? await controller.webView.evaluateJavaScript(script) as? [Double], heights.count == 3 {
+                XCTAssertGreaterThanOrEqual(heights[0], 48)
+                XCTAssertEqual(heights[0], heights[1], "The parent tile should keep its height when a folder is added.")
+                XCTAssertEqual(heights[0], heights[2], "The parent tile should match a regular folder tile.")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTFail("Could not measure the folder tiles in the app web view.")
+    }
+
     func testMaterialSymbolsRenderIconNamesAsSingleGlyphs() async throws {
         let controller = try XCTUnwrap(UIApplication.shared.connectedScenes
             .compactMap { ($0.delegate as? SceneDelegate)?.window?.rootViewController as? AltusController }
