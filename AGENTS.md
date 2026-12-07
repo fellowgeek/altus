@@ -37,7 +37,7 @@ Edit the public project website in [www/](www/) on `main`. GitHub Pages serves t
 ```sh
 git fetch origin main gh-pages &&
 pages_commit=$(git subtree split --prefix=www origin/main) &&
-git push origin "$pages_commit:refs/heads/gh-pages"
+git push origin "${pages_commit}:refs/heads/gh-pages"
 ```
 
 The push preserves the existing Pages history. If Git rejects it as a non-fast-forward, inspect the branch divergence before retrying. Verify that the published tree matches the source, then check the updated page on the live site after deployment:
