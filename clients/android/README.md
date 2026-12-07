@@ -4,7 +4,7 @@ Browse a shared Altus library on a phone or tablet. Search, sort, switch between
 
 ## Run from Android Studio
 
-1. Clone the whole Altus repository. Open the `clients/android` directory in Android Studio. Gradle packages the mobile interface from the adjacent iOS project.
+1. Clone the whole Altus repository. Open the `clients/android` directory in Android Studio. Gradle packages the [shared mobile interface](../mobile-shared/www) with Android’s bridge and styles.
 2. In SDK Manager install Android SDK Platform 37.0 and the build tools requested by Gradle. Use the Gradle wrapper and Android Studio’s bundled JDK. Select the **app** run configuration and a phone or tablet running Android 9 (API 28) or later with a current Android System WebView or Chrome.
 3. Choose **Run**, enter your server’s HTTPS base address, and sign in with your Altus username, password, and authenticator code if prompted. For a LAN server on Android 17 or later, allow **Nearby devices** when prompted.
 4. Open **Home**. On a narrow screen, use the menu for navigation and **+** for new items. Wide tablets keep navigation beside the library. The app follows the device’s light or dark appearance.

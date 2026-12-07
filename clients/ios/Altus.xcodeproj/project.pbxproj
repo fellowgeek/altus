@@ -83,7 +83,7 @@
 		AC5700000000000000000009 /* CastFolderAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CastFolderAudio.swift; sourceTree = "<group>"; };
 		A17200000000000000000004 /* SharedInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedInbox.swift; sourceTree = "<group>"; };
 		A17200000000000000000005 /* FavoriteDownloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoriteDownloads.swift; sourceTree = "<group>"; };
-		A17400000000000000000001 /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; path = www; sourceTree = "<group>"; };
+		A17400000000000000000001 /* www */ = {isa = PBXFileReference; lastKnownFileType = folder; name = www; path = "../mobile-shared/www"; sourceTree = SOURCE_ROOT; };
 		A18000000000000000000001 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		B00000000000000000000002 /* AltusShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; path = AltusShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B00000000000000000000009 /* Share/ShareController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Share/ShareController.swift; sourceTree = SOURCE_ROOT; };

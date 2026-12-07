@@ -18,8 +18,8 @@ android {
     }
 }
 
-// Package the same library UI as the Apple apps. Android supplies the transport,
-// bundled font URL and platform-specific integration script.
+// Package the shared mobile UI with Android's bridge, fonts and styles.
+def sharedMobileUi = file('../../mobile-shared/www')
 def generatedAssets = layout.buildDirectory.dir('generated/mobileAssets')
 def mobileAssets = tasks.register('bundleMobileAssets', Sync) {
     def privacySource = file('../../../www/privacy.html')
@@ -28,13 +28,13 @@ def mobileAssets = tasks.register('bundleMobileAssets', Sync) {
     if (!section.find()) throw new GradleException("Missing Android privacy statement in www/privacy.html")
     def privacyDialog = '<dialog id="androidPrivacy" aria-labelledby="android-privacy-title">' +
         section.group(1) + '<form method="dialog"><button class="btn-primary">Close</button></form></dialog>'
-    def shell = file('../../ios/Altus/www/index.html').getText('UTF-8')
+    def shell = new File(sharedMobileUi, 'index.html').getText('UTF-8')
     def scripts = (shell =~ /(?s)<script>(.*?)<\/script>/).collect { match ->
         def hash = java.security.MessageDigest.getInstance('SHA-256').digest(match[1].getBytes('UTF-8')).encodeBase64()
         "'sha256-${hash}'"
     }.join(' ')
     def policy = "default-src 'none'; script-src 'self' ${scripts}; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-src 'none'"
-    from('../../ios/Altus/www') {
+    from(sharedMobileUi) {
         exclude 'enClose.js', '**/.DS_Store'
         filesMatching('index.html') {
             filter { it.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + policy + '">')
