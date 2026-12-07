@@ -29,17 +29,20 @@ final class OfflineLibraryTests: XCTestCase {
         XCTAssertEqual(pausedLoop.queueData?.repeatMode, .all)
     }
 
-    func testBackgroundTransferCountsEachTrackByteOnceAcrossSeeksAndPreloading() {
-        guard #available(iOS 26, *) else { return }
-        let transfer = CastTransfer(total: 18, speaker: "Test speaker")
-        transfer.sent(5..<10, for: 1)
-        transfer.sent(0..<4, for: 2)
-        transfer.sent(3..<9, for: 1)
-        XCTAssertEqual(transfer.completed, 11)
-        transfer.sent(5..<10, for: 1)
-        transfer.sent(0..<3, for: 1)
-        transfer.sent(2..<8, for: 2)
-        XCTAssertEqual(transfer.completed, transfer.total)
+    func testCastFolderPreparationLimitsAndReceiverMetadata() throws {
+        let size = 10 * 1024 * 1024
+        let rows: [LibraryRow] = [["ID": 1, "SIZE": size], ["ID": 2, "SIZE": 4], ["ID": 3, "SIZE": size], ["ID": 4, "SIZE": 4]]
+        XCTAssertEqual(CastFolderAudio.bufferablePrefix(rows).map { OfflineLibrary.integer($0["ID"]) }, [1, 2])
+        XCTAssertTrue(CastFolderAudio.bufferablePrefix([["SIZE": 0]] + rows).isEmpty)
+        XCTAssertEqual(CastFolderAudio.bufferablePrefix(Array(repeating: ["SIZE": 8], count: 30)).count, 12)
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:4100/folder"))
+        let item = CastPlayback.queueItem(id: 1, title: "Altus music folder", url: url, type: "audio/mp4", tag: "test", folderDuration: 120)
+        let info = item.mediaInformation
+        XCTAssertEqual((info.customData as? LibraryRow)?["folderAudio"] as? Bool, true)
+        XCTAssertEqual(info.streamDuration, 120)
+        XCTAssertEqual(info.streamType, .buffered)
+        let permitted = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
+        XCTAssertFalse(permitted.contains { $0.contains("cast") })
     }
 
     func testBundledWebInterfaceLoadsScriptsAndStyles() async throws {

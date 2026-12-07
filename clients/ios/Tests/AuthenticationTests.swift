@@ -13,6 +13,7 @@ private final class AuthProtocol: URLProtocol {
         var contentType = "application/json"
         var body: Data?
         var headers: [String: String] = [:]
+        var stallUntilCancelled = false
     }
 
     @MainActor static var handler: (URLRequest) throws -> Reply = { _ in throw URLError(.unsupportedURL) }
@@ -24,6 +25,7 @@ private final class AuthProtocol: URLProtocol {
         Task { @MainActor in
             do {
                 let reply = try Self.handler(request)
+                if reply.stallUntilCancelled { return }
                 var headers = reply.headers
                 headers["Content-Type"] = reply.contentType
                 if let cookie = reply.cookie { headers["Set-Cookie"] = "sid=\(cookie); Path=/; Secure; HttpOnly" }
@@ -227,6 +229,114 @@ final class AuthenticationTests: XCTestCase {
         XCTAssertEqual(streamed.0, Data("CDE".utf8))
         XCTAssertEqual(streamed.1.value(forHTTPHeaderField: "Content-Range"), "bytes 2-4/6")
         XCTAssertEqual(upstreamRequests, 1)
+    }
+
+    func testCastFolderServesCachedAndOnlineSongsFromOneSeekableFile() async throws {
+        let paired = open()
+        defer { paired.clearSession() }
+        try await pair(paired)
+        let library = try XCTUnwrap(paired.library)
+        let directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: false).appendingPathComponent(library.name)
+
+        func tone(_ frequency: Double) throws -> Data {
+            let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44100))
+            buffer.frameLength = buffer.frameCapacity
+            let samples = try XCTUnwrap(buffer.floatChannelData?[0])
+            for frame in 0..<Int(buffer.frameLength) {
+                samples[frame] = Float(0.25 * sin(2 * .pi * frequency * Double(frame) / format.sampleRate))
+            }
+            let file = directory.appendingPathComponent("tone.wav")
+            defer { try? FileManager.default.removeItem(at: file) }
+            do { try AVAudioFile(forWriting: file, settings: format.settings).write(from: buffer) }
+            return try Data(contentsOf: file)
+        }
+        let first = try tone(220), second = try tone(660)
+        let cached: LibraryRow = ["ID": 12, "NAME": "First.wav", "SIZE": first.count, "MTIME": 9]
+        let online: LibraryRow = ["ID": 13, "NAME": "Second.wav", "SIZE": second.count, "MTIME": 10]
+        try first.write(to: directory.appendingPathComponent(FavoriteDownloads.Item(library: library.name, row: cached).filename))
+        try JSONSerialization.data(withJSONObject: ["files": [cached]]).write(to: directory.appendingPathComponent("library.json"))
+        let client = open()
+        defer { client.clearSession() }
+        var downloads = 0
+        AuthProtocol.handler = { request in
+            if request.url?.path == "/api/v1/auth/login" {
+                return .init(fields: ["user": self.user, "csrf_token": "renewed"], cookie: "renewed")
+            }
+            if request.url?.path == "/api/v1/folders" { throw URLError(.notConnectedToInternet) }
+            if request.url?.path == "/api/v1/files/14/download" { throw URLError(.fileDoesNotExist) }
+            XCTAssertEqual(request.url?.path, "/api/v1/files/13/download")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Cookie"), "sid=renewed")
+            downloads += 1
+            return .init(contentType: "audio/wav", body: second, headers: ["Content-Disposition": "attachment"])
+        }
+        let unavailable: LibraryRow = ["ID": 14, "NAME": "Missing.mp3", "SIZE": 6, "MTIME": 10]
+        let rows = [cached, online, unavailable]
+        let relay = try CastAudioRelay(peer: "127.0.0.1", rows: rows, session: client)
+        try await relay.start()
+        defer { relay.stop() }
+        let url: URL, temporary: URL
+        do {
+            let audio = try await CastFolderAudio.prepare(rows, session: client)
+            XCTAssertEqual(audio.chapters.map(\.id), [12, 13])
+            XCTAssertEqual(audio.duration, 2, accuracy: 0.02)
+            XCTAssertEqual(audio.chapter(at: 0.99).id, 12)
+            XCTAssertEqual(audio.chapter(at: 1.0).id, 13)
+            XCTAssertEqual(audio.chapter(at: 8).start, 1, accuracy: 0.01)
+            url = try relay.publish(audio)
+            temporary = audio.file
+        }
+        let (bytes, response) = try await URLSession.shared.data(from: url)
+        let http = try XCTUnwrap(response as? HTTPURLResponse)
+        XCTAssertEqual(http.statusCode, 200)
+        XCTAssertEqual(http.mimeType, "audio/mp4")
+        var range = URLRequest(url: url)
+        range.setValue("bytes=-80", forHTTPHeaderField: "Range")
+        let (tail, partial) = try await URLSession.shared.data(for: range)
+        XCTAssertEqual((partial as? HTTPURLResponse)?.statusCode, 206)
+        XCTAssertEqual(tail, bytes.suffix(80))
+        XCTAssertEqual(downloads, 1)
+        relay.discardFolder()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temporary.path))
+        let (_, revoked) = try await URLSession.shared.data(from: url)
+        XCTAssertEqual((revoked as? HTTPURLResponse)?.statusCode, 404)
+
+        // Decode what the receiver fetched, after revoking the only URL it needed.
+        let received = directory.appendingPathComponent("received.m4a")
+        try bytes.write(to: received)
+        let file = try AVAudioFile(forReading: received)
+        let rate = file.processingFormat.sampleRate
+        for (offset, frequency) in [(0.25, 220.0), (1.25, 660.0)] {
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(rate / 4)))
+            file.framePosition = AVAudioFramePosition(offset * rate)
+            try file.read(into: buffer)
+            let samples = try XCTUnwrap(buffer.floatChannelData?[0])
+            let frames = Int(buffer.frameLength)
+            XCTAssertGreaterThan(frames, 1)
+            guard frames > 1 else { return }
+            let crossings = (1..<frames).filter { samples[$0 - 1] < 0 && samples[$0] >= 0 }.count
+            XCTAssertEqual(Double(crossings) * rate / Double(frames), frequency, accuracy: 6)
+        }
+    }
+
+    func testSlowFolderPreparationYieldsToOriginalAudioQueue() async throws {
+        let client = open()
+        defer { client.clearSession() }
+        try await pair(client)
+        var downloads = 0
+        AuthProtocol.handler = { request in
+            if request.url?.path == "/api/v1/folders" { throw URLError(.notConnectedToInternet) }
+            XCTAssertEqual(request.url?.path, "/api/v1/files/1/download")
+            downloads += 1
+            return .init(stallUntilCancelled: true)
+        }
+        let rows: [LibraryRow] = (1...30).map { ["ID": $0, "NAME": "Track.mp3", "SIZE": 4096] }
+        let start = ContinuousClock.now
+        let folder = await CastFolderAudio.prepareForHandoff(rows, session: client)
+        XCTAssertNil(folder)
+        XCTAssertEqual(downloads, 1)
+        XCTAssertLessThan(start.duration(to: .now), .seconds(10))
     }
 
     func testOfflineFolderPlaybackAdvancesWrapsAndStopsInEachMode() async throws {

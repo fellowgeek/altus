@@ -11,10 +11,12 @@ final class CastAudioRelay {
         let row: LibraryRow
         let size: Int
         let type: String
+        let file: URL?
         let path = "/" + UUID().uuidString
 
         init(_ row: LibraryRow) throws {
             self.row = row
+            file = nil
             id = OfflineLibrary.integer(row["ID"])
             size = OfflineLibrary.integer(row["SIZE"])
             let suffix = ((row["NAME"] as? String ?? "") as NSString).pathExtension.lowercased()
@@ -23,6 +25,14 @@ final class CastAudioRelay {
             let type = [indexed, detected].first { $0.range(of: "^audio/[a-zA-Z0-9.+-]+$", options: .regularExpression) != nil }
             guard id > 0, size >= 0, let type else { throw MobileError.message("This file has no playable audio type.") }
             self.type = type
+        }
+
+        init(folder: CastFolderAudio, first: Track) {
+            id = first.id
+            row = first.row
+            file = folder.file
+            size = folder.size
+            type = "audio/mp4"
         }
     }
 
@@ -36,7 +46,7 @@ final class CastAudioRelay {
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var paths: [String: Track] = [:]
     private var tracks: [Int: Track] = [:]
-    private(set) var transfer: CastTransfer?
+    private(set) var folderAudio: CastFolderAudio?
 
     init(peer: String, rows: [LibraryRow], session: AltusSession) throws {
         guard let library = session.library else { throw MobileError.message("Sign in to cast audio.") }
@@ -105,21 +115,35 @@ final class CastAudioRelay {
     }
 
     func media(_ id: Int) throws -> (url: URL, type: String) {
-        let address = host.contains(":") ? "[\(host)]" : host
-        guard !stopped, let track = tracks[id], let port = listener.port,
-              let url = URL(string: "http://\(address):\(port.rawValue)\(track.path)") else { throw URLError(.cannotConnectToHost) }
-        return (url, track.type)
+        guard let track = tracks[id] else { throw URLError(.resourceUnavailable) }
+        return (try url(for: track), track.type)
     }
 
-    func prepareTransfer(to speaker: String, expired: @escaping () -> Void) {
-        let work = CastTransfer(total: tracks.values.reduce(Int64(0)) { $0 + Int64($1.size) }, speaker: speaker)
-        work.expired = expired
-        transfer = work
+    func publish(_ folder: CastFolderAudio) throws -> URL {
+        guard let id = folder.chapters.first?.id, let first = tracks[id] else { throw URLError(.resourceUnavailable) }
+        let source = Track(folder: folder, first: first)
+        let address = try url(for: source)
+        discardFolder()
+        paths[source.path] = source
+        folderAudio = folder
+        return address
+    }
+
+    func discardFolder() {
+        guard folderAudio != nil else { return }
+        paths = paths.filter { $0.value.file == nil }
+        folderAudio = nil
+    }
+
+    private func url(for track: Track) throws -> URL {
+        let address = host.contains(":") ? "[\(host)]" : host
+        guard !stopped, let port = listener.port,
+              let url = URL(string: "http://\(address):\(port.rawValue)\(track.path)") else { throw URLError(.cannotConnectToHost) }
+        return url
     }
 
     func stop() {
-        transfer?.end()
-        transfer = nil
+        folderAudio = nil
         stopped = true
         listener.cancel()
         starting?.resume(throwing: CancellationError())
@@ -223,7 +247,7 @@ final class CastAudioRelay {
         if range != nil { headers.append("Content-Range: bytes \(bytes.lowerBound)-\(bytes.upperBound - 1)/\(track.size)") }
         let head = Self.response(range == nil ? "200 OK" : "206 Partial Content", length: bytes.count, headers: headers)
         if request[0] == "HEAD" || bytes.isEmpty { try await Self.write(head, to: connection); return }
-        var file = library.localURL(for: track.row)
+        var file = track.file ?? library.localURL(for: track.row)
         var temporary: URL?
         defer { if let temporary { try? FileManager.default.removeItem(at: temporary) } }
         var offset = bytes.lowerBound
@@ -264,7 +288,6 @@ final class CastAudioRelay {
             try Task.checkCancellation()
             if offset == bytes.lowerBound { try await Self.write(head, to: connection) }
             if let chunk { try await Self.write(chunk, to: connection) }
-            transfer?.sent(offset..<(offset + count), for: track.id)
             offset += count
         }
     }

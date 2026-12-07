@@ -13,15 +13,13 @@ final class CastPlayback: NSObject, @preconcurrency GCKSessionManagerListener, @
     private var preparing = false
     private var pendingPlay: Bool?
     private var pendingSeek: Double?
-    private var observedID: Int?
+    private var observedLastID: Int?
     private var lastTrackID: Int?
-    private var receiverPaused = false
     private var pending: GCKRequest?
     private var reply: CheckedContinuation<Void, Error>?
     private var timer: Timer?
     var connected: (() -> Void)?
     var connectionFailed: (() -> Void)?
-    var transferExpired: (() -> Void)?
     var disconnected: (() -> Void)?
     var updated: ((Int, Double, Double, Bool, Bool, Bool) -> Void)?
 
@@ -76,6 +74,8 @@ final class CastPlayback: NSObject, @preconcurrency GCKSessionManagerListener, @
         setup = UIApplication.shared.beginBackgroundTask(withName: "Send Cast queue") { finishSetup() }
         defer { finishSetup() }
         cancelRequest()
+        if let submittedID, let data = client.mediaStatus?.mediaInformation?.customData as? LibraryRow,
+           data["altusQueue"] as? String == submittedID { client.pause() }
         relay?.stop()
         relay = nil
         let tag = UUID().uuidString
@@ -83,19 +83,12 @@ final class CastPlayback: NSObject, @preconcurrency GCKSessionManagerListener, @
         preparing = true
         pendingPlay = nil
         pendingSeek = nil
-        observedID = nil
+        observedLastID = nil
         lastTrackID = loop ? nil : rows.last.map { OfflineLibrary.integer($0["ID"]) }
-        receiverPaused = !playing
         if let peer = context.sessionManager.currentCastSession?.device.networkAddress.ipAddress {
             do {
                 let local = try CastAudioRelay(peer: peer, rows: rows, session: session)
                 relay = local
-                local.prepareTransfer(to: deviceName) { [weak self] in
-                    guard let self, queueID == tag else { return }
-                    clear()
-                    transferExpired?()
-                }
-                if playing { local.transfer?.begin() }
                 try await local.start()
             } catch {
                 guard queueID == tag else { throw CancellationError() }
@@ -108,46 +101,76 @@ final class CastPlayback: NSObject, @preconcurrency GCKSessionManagerListener, @
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.report() }
         }
-        for start in stride(from: 0, to: rows.count, by: 24) {
-            let batch = rows[start..<min(start + 24, rows.count)]
-            let tickets = relay == nil ? try await session.castTickets(batch.map { OfflineLibrary.integer($0["ID"]) }) : [:]
-            try Task.checkCancellation()
-            guard queueID == tag, self.client === client else { throw CancellationError() }
-            let items = try batch.map { row -> GCKMediaQueueItem in
-                let id = OfflineLibrary.integer(row["ID"])
-                let url: URL, type: String
-                if let relay {
-                    (url, type) = try relay.media(id)
-                } else {
-                    guard let ticket = tickets[String(id)], let query = ticket["query"] as? String,
-                          let contentType = ticket["type"] as? String,
-                          var parts = URLComponents(url: server.appendingPathComponent("api/v1/cast/media"), resolvingAgainstBaseURL: false) else {
-                        throw MobileError.message("A queued track is unavailable. Reopen the folder and try again.")
+        let local = relay
+        func sendQueue(_ tracks: ArraySlice<LibraryRow>, startingWith folderItem: GCKMediaQueueItem? = nil) async throws {
+            var remaining = tracks
+            var first = true
+            repeat {
+                try Task.checkCancellation()
+                var items = first ? folderItem.map { [$0] } ?? [] : []
+                let batch = remaining.prefix(24 - items.count)
+                let tickets = local == nil ? try await session.castTickets(batch.map { OfflineLibrary.integer($0["ID"]) }) : [:]
+                try Task.checkCancellation()
+                guard queueID == tag, self.client === client else { throw CancellationError() }
+                for row in batch {
+                    let id = OfflineLibrary.integer(row["ID"])
+                    let url: URL, type: String
+                    if let local {
+                        (url, type) = try local.media(id)
+                    } else {
+                        guard let ticket = tickets[String(id)], let query = ticket["query"] as? String,
+                              let contentType = ticket["type"] as? String,
+                              var parts = URLComponents(url: server.appendingPathComponent("api/v1/cast/media"), resolvingAgainstBaseURL: false) else {
+                            throw MobileError.message("A queued track is unavailable. Reopen the folder and try again.")
+                        }
+                        parts.percentEncodedQuery = query
+                        guard let direct = parts.url else { throw URLError(.badURL) }
+                        url = direct
+                        type = contentType
                     }
-                    parts.percentEncodedQuery = query
-                    guard let direct = parts.url else { throw URLError(.badURL) }
-                    url = direct
-                    type = contentType
+                    items.append(Self.queueItem(id: id, title: row["NAME"] as? String ?? "", url: url, type: type, tag: tag))
                 }
-                return Self.queueItem(id: id, title: row["NAME"] as? String ?? "", url: url, type: type, tag: tag)
-            }
-            if start == 0 {
-                submittedID = tag
-                submittingLoad = true
-                defer { if submittedID == tag { submittingLoad = false } }
-                try await wait(for: client.loadMedia(with: Self.queueLoad(items, loop: loop, position: position, playing: playing)))
-                guard queueID == tag else { throw CancellationError() }
-                preparing = false
-                if let pendingSeek { control("seek", position: pendingSeek) }
-                if let pendingPlay { control(pendingPlay ? "resume" : "pause", position: nil) }
-                report()
-            } else {
-                try await wait(for: client.queueInsert(items, beforeItemWithID: kGCKMediaQueueInvalidItemID))
+                if first {
+                    submittedID = tag
+                    submittingLoad = true
+                    defer { if queueID == tag { submittingLoad = false } }
+                    let start = pendingSeek ?? position, autoplay = pendingPlay ?? playing
+                    try await wait(for: client.loadMedia(with: Self.queueLoad(items, loop: loop, position: start, playing: autoplay)))
+                    guard queueID == tag else { throw CancellationError() }
+                    preparing = false
+                    if let pendingSeek, pendingSeek != start { control("seek", position: pendingSeek) }
+                    if let pendingPlay, pendingPlay != autoplay { control(pendingPlay ? "resume" : "pause", position: nil) }
+                    pendingSeek = nil
+                    pendingPlay = nil
+                    report()
+                    first = false
+                } else {
+                    try await wait(for: client.queueInsert(items, beforeItemWithID: kGCKMediaQueueInvalidItemID))
+                }
+                remaining = remaining.dropFirst(batch.count)
+            } while !remaining.isEmpty
+        }
+
+        // Give the receiver one bufferable resource before playback starts. A suspended
+        // sender may never see the transition at which the receiver requests a second URL.
+        if let local, let folder = await CastFolderAudio.prepareForHandoff(rows, session: session),
+           let url = try? local.publish(folder) {
+            let item = Self.queueItem(id: folder.chapters[0].id, title: "Altus music folder", url: url,
+                                      type: "audio/mp4", tag: tag, folderDuration: folder.duration)
+            do {
+                try await sendQueue(rows.dropFirst(folder.chapters.count), startingWith: item)
+                return
+            } catch {
+                try Task.checkCancellation()
+                guard preparing, queueID == tag, self.client === client, isConnected else { throw error }
+                // If this receiver rejects the initial load, play the original files.
+                local.discardFolder()
             }
         }
+        try await sendQueue(rows[...])
     }
 
-    static func queueItem(id: Int, title: String, url: URL, type: String, tag: String) -> GCKMediaQueueItem {
+    static func queueItem(id: Int, title: String, url: URL, type: String, tag: String, folderDuration: Double? = nil) -> GCKMediaQueueItem {
         let media = GCKMediaInformationBuilder(contentURL: url)
         media.contentID = url.absoluteString
         media.contentType = type
@@ -155,7 +178,12 @@ final class CastPlayback: NSObject, @preconcurrency GCKSessionManagerListener, @
         let metadata = GCKMediaMetadata(metadataType: .musicTrack)
         metadata.setString(title, forKey: kGCKMetadataKeyTitle)
         media.metadata = metadata
-        media.customData = ["altusQueue": tag, "id": id]
+        var data: LibraryRow = ["altusQueue": tag, "id": id]
+        if let folderDuration {
+            data["folderAudio"] = true
+            media.streamDuration = folderDuration
+        }
+        media.customData = data
         let item = GCKMediaQueueItemBuilder()
         item.mediaInformation = media.build()
         item.autoplay = true
@@ -198,7 +226,7 @@ final class CastPlayback: NSObject, @preconcurrency GCKSessionManagerListener, @
 
     func requestDidComplete(_ request: GCKRequest) { finish(request, error: nil) }
     func request(_ request: GCKRequest, didFailWithError error: GCKError) {
-        finish(request, error: MobileError.message("The Cast device could not load the queue. Check that it can reach your Altus server."))
+        finish(request, error: MobileError.message("The Cast device could not load the audio. Check its Wi-Fi connection and try again."))
     }
     func request(_ request: GCKRequest, didAbortWith abortReason: GCKRequestAbortReason) {
         finish(request, error: MobileError.message("The Cast request was interrupted."))
@@ -217,32 +245,43 @@ final class CastPlayback: NSObject, @preconcurrency GCKSessionManagerListener, @
         guard let status = client.mediaStatus, let info = status.mediaInformation,
               let data = info.customData as? LibraryRow, data["altusQueue"] as? String == queueID else {
             // A receiver can briefly omit the current item while loading its successor.
-            if let observedID, observedID == lastTrackID, client.mediaStatus == nil {
-                relay?.transfer?.end(success: true)
-                updated?(observedID, 0, 0, false, true, false)
-                self.observedID = nil
+            let idle = client.mediaStatus
+            if let observedLastID, idle == nil || (idle?.playerState == .idle && idle?.idleReason == .finished) {
+                updated?(observedLastID, 0, 0, false, true, false)
+                self.observedLastID = nil
             }
             return
         }
-        let id = OfflineLibrary.integer(data["id"])
-        observedID = id
         let ended = status.playerState == .idle && status.idleReason == .finished
-        if ended && (id != lastTrackID || status.loadingItemID != kGCKMediaQueueInvalidItemID) { return }
-        let paused = status.playerState == .paused
-        if ended || status.playerState == .idle && status.idleReason == .error {
-            relay?.transfer?.end(success: ended)
-        } else if paused && !receiverPaused {
-            relay?.transfer?.end()
-        } else if receiverPaused && status.playerState == .playing {
-            relay?.transfer?.begin()
+        let raw = client.approximateStreamPosition()
+        var position = raw.isFinite ? max(0, raw) : 0
+        var duration = info.streamDuration.isFinite ? max(0, info.streamDuration) : 0
+        var id = OfflineLibrary.integer(data["id"])
+        var lastIDInItem = id
+        if data["folderAudio"] as? Bool == true, let folder = relay?.folderAudio {
+            lastIDInItem = folder.chapters.last?.id ?? id
+            let chapter = folder.chapter(at: ended ? folder.duration : position)
+            id = chapter.id
+            duration = chapter.duration
+            position = ended ? duration : min(duration, max(0, position - chapter.start))
         }
-        if paused || status.playerState == .playing { receiverPaused = paused }
-        let position = client.approximateStreamPosition()
-        updated?(id, position.isFinite ? max(0, position) : 0,
-                 info.streamDuration.isFinite ? max(0, info.streamDuration) : 0,
-                 [.playing, .buffering, .loading].contains(status.playerState),
-                 ended,
+        observedLastID = lastIDInItem == lastTrackID ? lastIDInItem : nil
+        if ended && (id != lastTrackID || status.loadingItemID != kGCKMediaQueueInvalidItemID) { return }
+        updated?(id, position, duration, [.playing, .buffering, .loading].contains(status.playerState), ended,
                  status.playerState == .idle && status.idleReason == .error)
+    }
+
+    func playTrack(_ id: Int) -> Bool {
+        guard !preparing, let client, let queueID, let status = client.mediaStatus,
+              [.playing, .paused, .buffering].contains(status.playerState),
+              let data = status.mediaInformation?.customData as? LibraryRow,
+              data["altusQueue"] as? String == queueID, data["folderAudio"] as? Bool == true,
+              let chapter = relay?.folderAudio?.chapters.first(where: { $0.id == id }) else { return false }
+        let options = GCKMediaSeekOptions()
+        options.interval = chapter.start
+        options.resumeState = .play
+        client.seek(with: options)
+        return true
     }
 
     func control(_ action: String, position: Double?) {
@@ -257,13 +296,14 @@ final class CastPlayback: NSObject, @preconcurrency GCKSessionManagerListener, @
         guard submittingLoad || data?["altusQueue"] as? String == queueID else { return }
         switch action {
         case "pause": client.pause()
-        case "resume":
-            relay?.transfer?.begin()
-            client.play()
+        case "resume": client.play()
         case "seek":
             guard let position, position.isFinite else { return }
             let options = GCKMediaSeekOptions()
-            options.interval = max(0, position)
+            if data?["folderAudio"] as? Bool == true, let folder = relay?.folderAudio {
+                let chapter = folder.chapter(at: client.approximateStreamPosition())
+                options.interval = chapter.start + min(chapter.duration, max(0, position))
+            } else { options.interval = max(0, position) }
             client.seek(with: options)
         default: break
         }
@@ -277,7 +317,7 @@ final class CastPlayback: NSObject, @preconcurrency GCKSessionManagerListener, @
         let stopMedia = submittingLoad || ownsMedia
         queueID = nil
         preparing = false
-        observedID = nil
+        observedLastID = nil
         if disconnect && isConnected { context.sessionManager.endSessionAndStopCasting(stopMedia) }
         else if stopMedia { client?.stop() }
         submittedID = nil
