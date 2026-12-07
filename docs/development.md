@@ -87,7 +87,7 @@ cargo test --locked
 packaging/build-deb.sh
 ```
 
-The packaging script builds the release binary and writes a native package to `dist/`. For a website release, copy the verified AMD64 and ARM64 packages to `www/downloads/` at the checkout root and update the download links in the Linux guides.
+The packaging script builds the desktop release binary and writes a native package to `dist/`. Run `packaging/build-deb.sh --cli` to build and package the headless client without GTK. For a website release, copy the verified AMD64 and ARM64 packages to `www/downloads/` at the checkout root and update the download links in the Linux guides.
 
 Run `python3 tests/fixture.py` from `clients/linux` to exercise the sync engine against a disposable HTTPS server. Run `tests/desktop-smoke.sh` to check launcher activation, autostart settings, and token storage in a private keyring. The Linux guide lists [fixture prerequisites and tested desktops](../clients/linux/README.md#build-and-verify).
 

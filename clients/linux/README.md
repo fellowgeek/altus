@@ -55,14 +55,20 @@ The client syncs ordinary files and directories under your Linux user account. S
 
 ## Headless Linux
 
-Build the CLI from source with Rust and Cargo. On Ubuntu 24.04, install the build dependencies and run these commands from the repository root.
+Install the CLI package for Ubuntu 24.04 LTS on [Intel or AMD 64-bit computers](dist/altus-sync-cli_0.1.3_amd64.deb) or [64-bit ARM computers](dist/altus-sync-cli_0.1.3_arm64.deb). Run the command from the directory containing your download.
+
+```sh
+sudo apt install "./altus-sync-cli_0.1.3_$(dpkg --print-architecture).deb"
+```
+
+To build from source with Rust and Cargo on Ubuntu 24.04, install the build dependencies and run these commands from the repository root.
 
 ```sh
 sudo apt install build-essential pkg-config libsqlite3-dev libssl-dev ca-certificates
 cargo install --locked --no-default-features --bin altus-sync-cli --path clients/linux
 ```
 
-Make sure Cargo’s bin directory, usually `~/.cargo/bin`, is on your `PATH`. The CLI uses the system certificate trust store, OpenSSL and SQLite. It runs without GTK, a display, a desktop session or a keyring.
+For a Cargo install, make sure Cargo’s bin directory, usually `~/.cargo/bin`, is on your `PATH`. The CLI uses the system certificate trust store, OpenSSL and SQLite. It runs without GTK, a display, a desktop session or a keyring.
 
 ```sh
 mkdir -p "$HOME/Altus"
@@ -119,7 +125,7 @@ cargo build --locked --release
 ./target/release/altus-sync
 ```
 
-Run these commands in `clients/linux`. To run the engine checks without building GTK or opening a display, use `cargo test --locked --no-default-features`. To create a Debian package, install `dpkg-dev` and run `packaging/build-deb.sh`.
+Run these commands in `clients/linux`. To run the engine checks without building GTK or opening a display, use `cargo test --locked --no-default-features`. Install `dpkg-dev` and run `packaging/build-deb.sh` to package the desktop app or `packaging/build-deb.sh --cli` to package the headless client.
 
 The network suite copies the server code and Composer dependencies into a temporary directory. It creates its own database, library, HTTPS certificate, PHP sessions and in-memory credential provider. It requires Python 3, OpenSSL, PHP 8.4 or later with the [server extensions](../../docs/install.md), and the installed dependencies in `public/vendor`.
 
