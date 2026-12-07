@@ -1346,6 +1346,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 4rem;
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-3-5, 14px);
   background-color: var(--color-bg-surface);
   border: 1px solid var(--color-border);
@@ -1371,7 +1372,6 @@ html, body {
 }
 
 .folder-card-parent {
-  min-height: 48px;
   background-color: transparent;
   text-align: start;
 }
