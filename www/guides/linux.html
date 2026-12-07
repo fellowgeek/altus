@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="description" content="Install Altus Sync on Ubuntu, connect a local folder, and recover files after a drive change." />
+    <meta name="description" content="Sync a folder with Altus on a Linux desktop, a headless server, or in Docker. Set up the CLI and run it at boot with systemd." />
     <title>Altus Sync for Linux · Altus docs</title>
     <link rel="icon" href="../assets/altus.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../assets/site.css?v=2" />
@@ -42,18 +42,20 @@
       <div class="wrap article-layout">
         <nav class="article-nav" aria-label="On this page">
           <strong>On this page</strong>
-          <a href="#install">Install on Ubuntu</a>
+          <a href="#install">Install the desktop app</a>
           <a href="#connect">Connect a folder</a>
           <a href="#sync">Choose how files sync</a>
           <a href="#recover">Recover files or reconnect a drive</a>
+          <a href="#headless-linux">Headless Linux</a>
         </nav>
         <article class="prose" id="article">
           <p>
             Altus Sync keeps a complete copy of your server’s shared library in a Linux folder.
             Choose a local drive with enough space for the whole library, including future downloads.
+            For a server or container, use the <a href="#headless-linux">command-line client</a>.
           </p>
 
-          <h2 id="install">Install on Ubuntu</h2>
+          <h2 id="install">Install the desktop app on Ubuntu</h2>
           <p>
             Version 0.1.3 is available as a Debian package built on Ubuntu 24.04 LTS. Run
             <code>dpkg --print-architecture</code> to see which download matches your system.
@@ -131,8 +133,66 @@
             <strong>Sync Now</strong>. To switch to a different drive, disconnect and pair a new empty
             folder. Disconnecting removes the saved token and keeps your local and cloud files.
           </p>
+
+          <h2 id="headless-linux">Headless Linux</h2>
           <p>
-            <a href="architecture.html#desktop-sync">How desktop sync works</a> ·
+            <code>altus-sync-cli</code> runs over SSH and in containers without a desktop session.
+            It uses the same sync engine as the desktop app. Build the CLI from source with Rust
+            and Cargo. On Ubuntu 24.04, install the dependencies, then run the build from the checkout.
+          </p>
+          <pre><code class="language-sh">sudo apt install build-essential pkg-config libsqlite3-dev libssl-dev ca-certificates git
+git clone https://github.com/fellowgeek/altus.git
+cd altus
+cargo install --locked --no-default-features --bin altus-sync-cli --path clients/linux</code></pre>
+          <p>
+            Add Cargo’s bin directory, usually <code>~/.cargo/bin</code>, to your <code>PATH</code>.
+            Create an empty folder, then open the setup wizard.
+          </p>
+          <pre><code class="language-sh">mkdir -p "$HOME/Altus"
+altus-sync-cli setup</code></pre>
+          <p>
+            Enter your server’s HTTPS base address, the empty folder’s path, and your username and
+            password. If your account uses two-factor authentication, enter the current authenticator code.
+            The wizard defaults to <strong>receive-only</strong>. Select <strong>two-way</strong>
+            to send local changes and deletions to the server.
+          </p>
+          <p>
+            Use <code>altus-sync-cli run</code> for continuous foreground sync and
+            <code>altus-sync-cli status</code> to see the current pairing and mode. The CLI keeps
+            its saved API token in an owner-only file under
+            <code>${XDG_STATE_HOME:-$HOME/.local/state}/altus-sync-cli</code>.
+          </p>
+
+          <h3 id="systemd-service">Run at boot with systemd</h3>
+          <p>
+            Accept the service option during setup or run the following as the Linux account that
+            owns the sync folder.
+          </p>
+          <pre><code class="language-sh">altus-sync-cli install-service
+systemctl --user status altus-sync-cli.service
+journalctl --user -u altus-sync-cli.service -f</code></pre>
+          <p>
+            The service starts immediately. Systemd user lingering starts it at boot and keeps it
+            running after logout. If your system requires administrator permission to enable lingering,
+            run <code>sudo loginctl enable-linger "$USER"</code>, then retry service installation as
+            the sync user. Use <code>altus-sync-cli uninstall-service</code> to remove the service.
+          </p>
+
+          <h3 id="docker-client">Run the client in Docker</h3>
+          <p>
+            Build the image from the repository root. Run setup once in an interactive container and
+            enter <code>/sync</code> as the empty folder. Reuse both volumes when you start the
+            sync container.
+          </p>
+          <pre><code class="language-sh">docker build -t altus-sync-cli clients/linux
+docker run --rm -it -v altus-cli-state:/var/lib/altus -v altus-cli-files:/sync \
+  altus-sync-cli setup
+docker run -d --name altus-sync --restart unless-stopped \
+  -v altus-cli-state:/var/lib/altus -v altus-cli-files:/sync altus-sync-cli
+docker logs -f altus-sync</code></pre>
+          <p>
+            <a href="https://github.com/fellowgeek/altus/blob/main/clients/linux/README.md#headless-linux">Full command-line guide</a> ·
+            <a href="architecture.html#desktop-sync">How folder sync works</a> ·
             <a href="development.html#linux-client-builds-and-tests">Build and test the Linux client</a>
           </p>
           <div class="article-end">

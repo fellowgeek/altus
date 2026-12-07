@@ -27,7 +27,7 @@ Already have files on the server? Copy them into `storage/` and choose **Quick S
 | --- | --- | --- |
 | Web | Browse, search, upload, and preview files in a desktop or mobile browser. | Open your server’s HTTPS address and choose **Open cloud**. |
 | Mac | Keep a Finder folder in sync in two-way or receive-only mode. | [Build the menu bar app and connect a folder](clients/macos/README.md) |
-| Linux | Sync a local folder in two-way or receive-only mode from a native desktop app. | [Install the Linux package and connect a folder](clients/linux/README.md) |
+| Linux | Sync a local folder in two-way or receive-only mode from a desktop, headless server, or container. | [Desktop setup](clients/linux/README.md) · [Command-line setup](clients/linux/README.md#headless-linux) |
 | iPhone and iPad | Save Favorites offline, scan documents, and send files to Altus from the Share Sheet. | [Run the iOS app and connect your device](clients/ios/README.md) |
 | Android phones and tablets | Browse, save Favorites offline, scan PDFs, and share files between apps. | [Build in Android Studio and connect your device](clients/android/README.md) |
 

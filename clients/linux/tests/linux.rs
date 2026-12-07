@@ -1,13 +1,14 @@
 //! Filesystem and keyring tests use temporary folders and process-local state.
+#[cfg(feature = "desktop")]
+use altus_sync::cloud::{Credentials, SecretService};
 use altus_sync::{
-    cloud::{Cloud, Credentials, SecretService},
     disk::Root,
     state::{Settings, State},
     watch,
 };
 use anyhow::Result;
 use notify::{Event, EventKind, event::Flag};
-use std::{fs, sync::Arc, time::Duration};
+use std::{fs, time::Duration};
 
 #[test]
 fn pairing_requires_an_empty_separate_directory() -> Result<()> {
@@ -49,17 +50,6 @@ fn settings_limit_downloads_and_survive_restart() -> Result<()> {
     assert_eq!(State::open(temp.path())?.settings()?.downloads, 8);
     Ok(())
 }
-#[test]
-fn setup_requires_https_and_a_server_without_embedded_credentials() {
-    for address in [
-        "localhost",
-        "http://localhost",
-        "https://user:pass@example.org",
-        "https://example.org/?secret=x",
-    ] {
-        assert!(Cloud::new(address, Arc::new(SecretService)).is_err());
-    }
-}
 #[tokio::test]
 async fn editor_replace_and_overflow_each_schedule_a_scan() -> Result<()> {
     let temp = tempfile::tempdir()?;
@@ -82,6 +72,7 @@ async fn editor_replace_and_overflow_each_schedule_a_scan() -> Result<()> {
     Ok(())
 }
 #[test]
+#[cfg(feature = "desktop")]
 #[ignore = "Run tests/desktop-smoke.sh for a private D-Bus and desktop keyring"]
 fn secret_service_round_trip() -> Result<()> {
     assert_eq!(std::env::var("ALTUS_PRIVATE_KEYRING").as_deref(), Ok("1"));

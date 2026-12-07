@@ -137,41 +137,11 @@ impl Worker<'_> {
                 self.message("Enter the current code from your authenticator.");
             }
             Login::Authorized(owner, token) => {
-                let existing = self.database.pair()?;
-                let page = cloud.page(0, None).await?;
-                ensure!(
-                    page.owner == owner && !page.epoch.is_empty(),
-                    "This account cannot read the shared desktop inventory."
-                );
-                let pair = if let Some(pair) = existing {
-                    ensure!(
-                        pair.owner == owner && pair.address == cloud.address(),
-                        "Use the account and server paired with this folder."
-                    );
-                    ensure!(
-                        self.database.head()?.1 == page.epoch,
-                        "This server now hosts a different library. Disconnect before pairing it."
-                    );
-                    cloud.save(owner, &token)?;
-                    pair
-                } else {
-                    let root = Root::pair(&root, &self.database.directory)?;
-                    let pair = Pair {
-                        address: cloud.address().into(),
-                        owner,
-                        root,
-                    };
-                    if let Err(error) = cloud.save(owner, &token) {
-                        let _ = pair.root.unmark();
-                        return Err(error);
-                    }
-                    if let Err(error) = self.database.set_pair(&pair, &page.epoch) {
-                        let _ = cloud.forget(owner);
-                        let _ = pair.root.unmark();
-                        return Err(error);
-                    }
-                    pair
-                };
+                let settings = self.database.settings()?;
+                let pair = self
+                    .database
+                    .connect(&cloud, &root, owner, &token, &settings)
+                    .await?;
                 self.engine(pair, cloud)?;
                 self.updates.send_modify(|view| view.sign_ins += 1);
                 self.message("Connected. Checking the library…");
@@ -240,12 +210,8 @@ impl Worker<'_> {
             }
             Command::Disconnect => {
                 if let Some(pair) = self.database.pair()? {
-                    // If removal fails (for example a locked keyring), keep the
-                    // pairing so the user can unlock it and retry disconnect.
                     let cloud = Cloud::new(&pair.address, Arc::new(SecretService))?;
-                    cloud.forget(pair.owner)?;
-                    self.database.disconnect()?;
-                    let _ = pair.root.unmark();
+                    self.database.disconnect(&cloud, &pair)?;
                 }
                 self.pending = None;
                 self.engine = None;

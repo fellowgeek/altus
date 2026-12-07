@@ -51,6 +51,18 @@ impl Credentials for MemoryKeyring {
     }
 }
 
+#[test]
+fn setup_requires_https_and_a_server_without_embedded_credentials() {
+    for address in [
+        "localhost",
+        "http://localhost",
+        "https://user:pass@example.org",
+        "https://example.org/?secret=x",
+    ] {
+        assert!(Cloud::new(address, Arc::new(MemoryKeyring::default())).is_err());
+    }
+}
+
 struct Fixture {
     directory: PathBuf,
     local: PathBuf,
@@ -96,7 +108,7 @@ impl Fixture {
             owner,
             address: cloud.address().into(),
         };
-        state.set_pair(&pair, &epoch)?;
+        state.set_pair(&pair, &epoch, &Settings::default())?;
         let engine = Engine::new(cloud, state, pair, Control::default(), |_| {})?;
         Ok(Self {
             directory,

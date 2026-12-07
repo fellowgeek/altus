@@ -87,26 +87,71 @@ impl State {
     pub fn pair(&self) -> Result<Option<Pair>> {
         self.get("pair")
     }
-    pub fn set_pair(&mut self, pair: &Pair, epoch: &str) -> Result<()> {
+    pub fn set_pair(&mut self, pair: &Pair, epoch: &str, settings: &Settings) -> Result<()> {
         ensure!(!epoch.is_empty(), "Missing library identity.");
+        settings.check()?;
         let transaction = self.db.transaction()?;
         put(&transaction, "config", "pair", pair)?;
         put(&transaction, "config", "head", &(0, epoch))?;
+        put(&transaction, "config", "settings", settings)?;
         transaction.commit()?;
         Ok(())
+    }
+    pub async fn connect(
+        &mut self,
+        cloud: &Cloud,
+        path: &Path,
+        owner: i64,
+        token: &str,
+        settings: &Settings,
+    ) -> Result<Pair> {
+        let existing = self.pair()?;
+        let page = cloud.page(0, None).await?;
+        ensure!(
+            page.owner == owner && !page.epoch.is_empty(),
+            "This account cannot read the shared desktop inventory."
+        );
+        if let Some(pair) = existing {
+            ensure!(
+                pair.owner == owner && pair.address == cloud.address(),
+                "Use the account and server paired with this folder."
+            );
+            ensure!(
+                self.head()?.1 == page.epoch,
+                "This server now hosts a different library. Disconnect before pairing it."
+            );
+            cloud.save(owner, token)?;
+            return Ok(pair);
+        }
+
+        let pair = Pair {
+            address: cloud.address().into(),
+            owner,
+            root: Root::pair(path, &self.directory)?,
+        };
+        if let Err(error) = cloud.save(owner, token) {
+            let _ = pair.root.unmark();
+            return Err(error);
+        }
+        if let Err(error) = self.set_pair(&pair, &page.epoch, settings) {
+            let _ = cloud.forget(owner);
+            let _ = pair.root.unmark();
+            return Err(error);
+        }
+        Ok(pair)
     }
     pub fn settings(&self) -> Result<Settings> {
         Ok(self.get("settings")?.unwrap_or_default())
     }
     pub fn configure(&self, s: &Settings) -> Result<()> {
-        ensure!(
-            (1..=8).contains(&s.downloads),
-            "Choose one through eight downloads."
-        );
+        s.check()?;
         put(&self.db, "config", "settings", s)
     }
-    pub fn disconnect(&self) -> Result<()> {
+    pub fn disconnect(&self, cloud: &Cloud, pair: &Pair) -> Result<()> {
+        // Keep the pairing if credential removal fails so it can be retried.
+        cloud.forget(pair.owner)?;
         self.db.execute("DELETE FROM records", [])?;
+        let _ = pair.root.unmark();
         Ok(())
     }
     fn records<T: DeserializeOwned>(&self, bucket: &str) -> Result<BTreeMap<String, T>> {
@@ -193,5 +238,15 @@ impl State {
                 return Ok(());
             }
         }
+    }
+}
+
+impl Settings {
+    fn check(&self) -> Result<()> {
+        ensure!(
+            (1..=8).contains(&self.downloads),
+            "Choose one through eight downloads."
+        );
+        Ok(())
     }
 }

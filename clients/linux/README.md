@@ -2,6 +2,8 @@
 
 Altus Sync keeps a complete local copy of the server’s shared library. Open **Altus Sync** from the application launcher to connect a folder or adjust Settings. Opening it again brings the existing window forward.
 
+Use [`altus-sync-cli`](#headless-linux) for an SSH session, Linux server, or container. Both clients use the same sync engine.
+
 ## Install
 
 Packages built on Ubuntu 24.04 LTS are available for [Intel and AMD 64-bit computers](dist/altus-sync_0.1.3_amd64.deb) and [64-bit ARM computers](dist/altus-sync_0.1.3_arm64.deb). Check your architecture with `dpkg --print-architecture`. Run the installation command from the directory containing the downloaded package.
@@ -51,6 +53,59 @@ Find **Recovered Files** in `$XDG_STATE_HOME/altus-sync/Recovered Files`, normal
 
 The client syncs ordinary files and directories under your Linux user account. Symlinks, special files, nested mounts and names unsupported by the server pause a scan. Move the unsupported entry out of the paired tree to continue. The client reserves `.altus-pairing` and the `.altus-transfer-` staging prefix. Ownership, ACLs, executable bits and extended attributes are local filesystem metadata.
 
+## Headless Linux
+
+Build the CLI from source with Rust and Cargo. On Ubuntu 24.04, install the build dependencies and run these commands from the repository root.
+
+```sh
+sudo apt install build-essential pkg-config libsqlite3-dev libssl-dev ca-certificates
+cargo install --locked --no-default-features --bin altus-sync-cli --path clients/linux
+```
+
+Make sure Cargo’s bin directory, usually `~/.cargo/bin`, is on your `PATH`. The CLI uses the system certificate trust store, OpenSSL and SQLite. It runs without GTK, a display, a desktop session or a keyring.
+
+```sh
+mkdir -p "$HOME/Altus"
+altus-sync-cli setup
+```
+
+The setup wizard asks for the server’s HTTPS base address, the path to an existing empty folder, the sync mode, and your Altus username and password. If two-factor authentication is enabled, it asks for your current authenticator code. The password and code are hidden as you type. Setup defaults to **receive-only**. Select **two-way** to send local additions, changes, and deletions to the shared library.
+
+Run `altus-sync-cli run` for continuous sync in the foreground or `altus-sync-cli sync` for a single reconciliation. Running `altus-sync-cli` with no arguments opens the wizard on first use in a terminal and starts continuous sync once paired. `altus-sync-cli status` shows the current pairing and mode.
+
+The CLI stores its pairing, inventory, and **Recovered Files** under `${XDG_STATE_HOME:-$HOME/.local/state}/altus-sync-cli`. Its API token lives in an owner-only file in that directory. Keep the state directory private and outside the synced folder. Use `--state-dir /absolute/path` before the command to select another state directory. Give the desktop and CLI separate empty folders when pairing them on the same machine.
+
+### Run at boot with systemd
+
+Accept the service option in the setup wizard, or run this from an SSH or local login as the Linux user who owns the sync folder.
+
+```sh
+altus-sync-cli install-service
+systemctl --user status altus-sync-cli.service
+journalctl --user -u altus-sync-cli.service -f
+```
+
+Installation starts the service and enables [systemd user lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html), which starts the service at boot and keeps it running after logout. If your distribution requires administrator permission to enable lingering, run `sudo loginctl enable-linger "$USER"` and retry as the sync user.
+
+Stop foreground sync or run `systemctl --user stop altus-sync-cli.service` before changing the mode with `altus-sync-cli mode two-way` or `altus-sync-cli mode receive-only`. Follow the same procedure to sign in again with `altus-sync-cli setup` after an API token rotation. Restart the service with `systemctl --user start altus-sync-cli.service`.
+
+`altus-sync-cli uninstall-service` stops and removes the service. It leaves the pairing and files in place and keeps lingering enabled for the user account. Once sync is stopped, `altus-sync-cli disconnect` removes the pairing and token and keeps the local and cloud files.
+
+### Run in Docker
+
+From the repository root, build the image, pair with an interactive one-off container, then start the sync container.
+
+```sh
+docker build -t altus-sync-cli clients/linux
+docker run --rm -it -v altus-cli-state:/var/lib/altus -v altus-cli-files:/sync \
+  altus-sync-cli setup
+docker run -d --name altus-sync --restart unless-stopped \
+  -v altus-cli-state:/var/lib/altus -v altus-cli-files:/sync altus-sync-cli
+docker logs -f altus-sync
+```
+
+Enter `/sync` when the wizard asks for the empty folder. Reuse both volumes across container restarts. To sync into a host directory on Linux, replace the files volume with a bind mount to an empty directory writable by UID and GID 10001. Keep the state and data mounts at the same paths for setup and continuous sync. To trust a private certificate authority, build a derived image with that CA installed in its system trust store.
+
 ## Build and verify
 
 On Ubuntu 24.04, install the following packages and a current stable Rust toolchain with Cargo, rustfmt and Clippy. The release toolchain used here was Rust 1.100.1.
@@ -70,6 +125,13 @@ The network suite copies the server code and Composer dependencies into a tempor
 
 ```sh
 python3 tests/fixture.py
+```
+
+To exercise the headless binary with the same disposable server, including terminal TOTP setup and both sync modes, run:
+
+```sh
+cargo build --locked --no-default-features --bin altus-sync-cli
+python3 tests/fixture.py --cli-binary target/debug/altus-sync-cli
 ```
 
 Run the same fixture with `--mount-test` inside a disposable Linux mount namespace with mount privileges to exercise an actual tmpfs unmount. Run it as an ordinary user to exercise unreadable directories. The suite checks shared inventory across accounts, pagination, TOTP, session renewal, interrupted downloads, uncertain upload receipts, conflicts, mode switches, watcher rescan signals and the complete paginated server inventory after each unsafe-root scenario.
@@ -93,4 +155,4 @@ KDE Plasma, a full logout/login autostart cycle, and distributions outside Ubunt
 - [Filesystem operations](src/disk.rs) validates root and mount identities, pins directory handles, installs files atomically and recovers divergent content.
 - [SQLite state](src/state.rs) commits each inventory page with its cursor and records which revisions actually reached disk.
 - [Reconciliation](src/engine.rs) applies cloud changes, detects local moves, preserves conflicts and guards each mutation.
-- [Worker](src/service.rs) serializes settings and sync work. [Watcher](src/watch.rs) coalesces filesystem notifications. [GTK application](src/main.rs) and [tray](src/tray.rs) expose the same worker status and controls.
+- [Worker](src/service.rs) serializes desktop settings and sync work. [Watcher](src/watch.rs) coalesces filesystem notifications. The [command-line client](src/cli/main.rs), [GTK application](src/main.rs), and [tray](src/tray.rs) expose sync on Linux.

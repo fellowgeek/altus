@@ -30,6 +30,8 @@ Consult the Impeccable skill, [design system](DESIGN.md), and [product conventio
 
 ## Publish the GitHub Pages website
 
+Update the relevant repository guides and the public website for every new client and every feature that needs public web content.
+
 Edit the public project website in [www/](www/) on `main`. GitHub Pages serves the root of `gh-pages`. After committing and pushing website changes to `main`, publish the contents of `www/` from the repository root:
 
 ```sh

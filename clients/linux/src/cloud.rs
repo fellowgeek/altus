@@ -1,5 +1,5 @@
 //! Altus HTTP protocol. Cookies and CSRF values live only in this client.
-//! Only a completed interactive login can supply the Secret Service token.
+//! Only a completed interactive login can supply the saved account token.
 use anyhow::{Context, Result, bail, ensure};
 use futures_util::{StreamExt, TryStreamExt};
 use reqwest::{Client, Method, RequestBuilder, Response, Url, header, multipart};
@@ -51,13 +51,17 @@ pub trait Credentials: Send + Sync {
     fn set(&self, account: &str, token: &str) -> Result<()>;
     fn remove(&self, account: &str) -> Result<()>;
 }
+#[cfg(feature = "desktop")]
 pub struct SecretService;
+#[cfg(feature = "desktop")]
 fn entry(account: &str) -> Result<keyring::Entry> {
     keyring::Entry::new("Altus Linux sync", account)
         .context("Start and unlock your desktop keyring, then retry.")
 }
+#[cfg(feature = "desktop")]
 const UNLOCK: &str =
     "Unlock your desktop keyring and retry. If the saved token is missing, sign in again.";
+#[cfg(feature = "desktop")]
 impl Credentials for SecretService {
     fn get(&self, account: &str) -> Result<String> {
         entry(account)?

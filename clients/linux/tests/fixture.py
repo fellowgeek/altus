@@ -65,7 +65,7 @@ class Server(ThreadingHTTPServer):
             return False
 
 
-def run(source, mount_test, binary):
+def run(source, mount_test, binary, cli_binary):
     with tempfile.TemporaryDirectory(prefix="altus-linux-test-") as directory:
         root = Path(directory)
         for name in ["public", "local", "storage", "logs", "sessions", "mountpoint"]:
@@ -119,6 +119,11 @@ def run(source, mount_test, binary):
             # Only the child test process trusts this fixture CA.
             env = dict(os.environ, ALTUS_FIXTURE=str(root), ALTUS_TEST_PORT=str(server.server_port),
                        SSL_CERT_FILE=str(root / "ca.pem"), ALTUS_MOUNT_TEST=str(int(mount_test)))
+            if cli_binary:
+                from cli_smoke import verify
+
+                verify(cli_binary.resolve(), root, server.server_port, env)
+                return
             command = ([str(binary.resolve())] if binary else
                        ["cargo", "test", "--locked", "--test", "integration", "--"])
             subprocess.run(command + ["--ignored", "--nocapture"], check=True, env=env,
@@ -130,6 +135,8 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path, default=(Path(__file__).parent / "../../..").resolve())
     parser.add_argument("--mount-test", action="store_true",
                         help="mount and unmount a temporary tmpfs (requires mount capability)")
-    parser.add_argument("--binary", type=Path, help="Run a precompiled integration test binary")
+    binaries = parser.add_mutually_exclusive_group()
+    binaries.add_argument("--binary", type=Path, help="Run a precompiled integration test binary")
+    binaries.add_argument("--cli-binary", type=Path, help="Exercise the headless client in a PTY")
     args = parser.parse_args()
-    run(args.source.resolve(), args.mount_test, args.binary)
+    run(args.source.resolve(), args.mount_test, args.binary, args.cli_binary)
