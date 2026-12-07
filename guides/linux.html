@@ -137,15 +137,21 @@
           <h2 id="headless-linux">Headless Linux</h2>
           <p>
             <code>altus-sync-cli</code> runs over SSH and in containers without a desktop session.
-            It uses the same sync engine as the desktop app. Build the CLI from source with Rust
-            and Cargo. On Ubuntu 24.04, install the dependencies, then run the build from the checkout.
+            It uses the same sync engine as the desktop app. Download the CLI package for Ubuntu
+            24.04 LTS and run the install command from the directory containing your download.
           </p>
+          <ul>
+            <li><a href="../downloads/altus-sync-cli_0.1.3_amd64.deb" download>Download CLI for Intel or AMD (amd64)</a></li>
+            <li><a href="../downloads/altus-sync-cli_0.1.3_arm64.deb" download>Download CLI for 64-bit ARM (arm64)</a></li>
+          </ul>
+          <pre><code class="language-sh">sudo apt install "./altus-sync-cli_0.1.3_$(dpkg --print-architecture).deb"</code></pre>
+          <p>To build the CLI on Ubuntu 24.04, install Rust and Cargo and run the following commands.</p>
           <pre><code class="language-sh">sudo apt install build-essential pkg-config libsqlite3-dev libssl-dev ca-certificates git
 git clone https://github.com/fellowgeek/altus.git
 cd altus
 cargo install --locked --no-default-features --bin altus-sync-cli --path clients/linux</code></pre>
           <p>
-            Add Cargo’s bin directory, usually <code>~/.cargo/bin</code>, to your <code>PATH</code>.
+            For a Cargo install, add Cargo’s bin directory, usually <code>~/.cargo/bin</code>, to your <code>PATH</code>.
             Create an empty folder, then open the setup wizard.
           </p>
           <pre><code class="language-sh">mkdir -p "$HOME/Altus"
