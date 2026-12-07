@@ -1817,16 +1817,27 @@
       if (!grid) return;
 
       const folders = this.getFilteredFolders();
+      const parent = this.state.activeNav === 'root' && this.state.currentFolderId > 0 && !this.state.librarySearch
+        ? this.state.breadcrumbs.at(-2) ?? this.state.breadcrumbs[0]
+        : null;
       countBadge.textContent = folders.length;
-
-      if (folders.length === 0) {
-        this.dom.foldersSection.style.display = 'none';
-        grid.innerHTML = '';
-        return;
-      }
-
-      this.dom.foldersSection.style.display = 'flex';
+      this.dom.foldersSection.style.display = parent || folders.length ? 'flex' : 'none';
       grid.innerHTML = '';
+
+      if (parent) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'folder-card folder-card-parent';
+        button.setAttribute('aria-label', `Up one level to ${parent.name}`);
+        button.innerHTML = `
+          <span class="folder-card-main">
+            <span class="material-symbols-outlined folder-icon" aria-hidden="true">drive_folder_upload</span>
+            <span class="folder-name">Up one level</span>
+          </span>
+        `;
+        button.addEventListener('click', () => this.navigateToFolder(parent.id));
+        grid.appendChild(button);
+      }
 
       folders.forEach(folder => {
         const card = document.createElement('div');

@@ -1370,6 +1370,23 @@ html, body {
   border-color: var(--color-accent-border);
 }
 
+.folder-card-parent {
+  min-height: 48px;
+  background-color: transparent;
+  text-align: start;
+}
+
+.folder-card-parent:hover,
+.folder-card-parent:active {
+  background-color: var(--color-bg-hover);
+}
+
+.folder-card-parent .folder-icon {
+  color: var(--color-text-secondary);
+  color: color-mix(in srgb, var(--color-accent) 65%, var(--color-text-primary));
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
 /* Custom Color Ribbon / Dot */
 .folder-color-ribbon {
   position: absolute;

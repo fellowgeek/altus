@@ -1663,7 +1663,7 @@
       if (!grid) return;
 
       const folders = this.getFilteredFolders();
-      const parent = this.state.currentFolderId > 0 && !this.state.librarySearch
+      const parent = this.state.activeNav === 'root' && this.state.currentFolderId > 0 && !this.state.librarySearch
         ? this.state.breadcrumbs.at(-2) ?? this.state.breadcrumbs[0]
         : null;
       countBadge.textContent = folders.length;
@@ -1673,12 +1673,12 @@
       if (parent) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'folder-card';
-        button.setAttribute('aria-label', `Parent folder, ${parent.name}`);
+        button.className = 'folder-card folder-card-parent';
+        button.setAttribute('aria-label', `Up one level to ${parent.name}`);
         button.innerHTML = `
           <span class="folder-card-main">
-            <span class="material-symbols-outlined folder-icon" aria-hidden="true">folder_open</span>
-            <span class="folder-name">Parent (..)</span>
+            <span class="material-symbols-outlined folder-icon" aria-hidden="true">drive_folder_upload</span>
+            <span class="folder-name">Up one level</span>
           </span>
         `;
         button.addEventListener('click', () => this.navigateToFolder(parent.id));
