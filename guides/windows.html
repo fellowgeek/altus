@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Run the Windows tray app and sync a File Explorer folder." />
+    <title>Altus Sync for Windows · Altus docs</title>
+    <link rel="icon" href="../assets/altus.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/site.css?v=2" />
+    <script defer src="../assets/site.js?v=1"></script>
+  </head>
+  <body class="guide-page">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <a class="brand" href="../index.html" aria-label="Altus home"
+          ><img src="../assets/altus.svg" alt="" width="34" height="34" />Altus</a
+        >
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="main-nav" hidden>
+          <span class="icon" aria-hidden="true">&#xe5d2;</span><span>Menu</span>
+        </button>
+        <nav class="main-nav" id="main-nav" aria-label="Main navigation">
+          <a href="../index.html#platforms">Platforms</a>
+          <a href="../docs.html">Docs</a>
+          <a href="../privacy.html">Privacy</a>
+          <a class="repo-link" href="https://github.com/fellowgeek/altus"
+            >GitHub<span class="icon" aria-hidden="true">&#xf8ce;</span></a
+          >
+        </nav>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <header class="guide-heading">
+        <div class="wrap">
+          <a class="back-link" href="../docs.html"
+            >Documentation<span class="icon" aria-hidden="true">&#xe5c4;</span></a
+          >
+          <h1>Altus Sync for Windows</h1>
+        </div>
+      </header>
+      <div class="wrap article-layout">
+        <nav class="article-nav" aria-label="On this page">
+          <strong>On this page</strong>
+          <a href="#connect">Connect a folder</a>
+          <a href="#modes">Sync modes</a>
+          <a href="#recovery">Recovery and account changes</a>
+        </nav>
+        <article class="prose" id="article">
+          <p>Altus runs in the Windows notification area and keeps a File Explorer folder synced to your server’s shared library. The portable package targets Windows 11 x64 and is unsigned.</p>
+          <a class="text-link" href="../downloads/altus-sync-windows_0.1.0_x64.zip"
+            >Download Altus Sync for Windows (x64)<span class="icon" aria-hidden="true">&#xf8ce;</span></a>
+
+          <h2 id="connect">Connect a folder</h2>
+          <ol>
+            <li>Extract the ZIP and run <strong>Altus Sync.exe</strong> from a folder where you want to keep it.</li>
+            <li>Enter your Altus server’s HTTPS address, username, and password. Use a server certificate that Windows trusts. <a href="install.html">Install a server</a></li>
+            <li>Select an empty folder on a local NTFS or ReFS drive with room for the full library. Choose a sync mode and select <strong>Connect</strong>. Enter the six-digit authenticator code if prompted.</li>
+            <li>Click the Altus tray icon to open settings. If it is hidden, open the taskbar’s overflow menu.</li>
+          </ol>
+
+          <h2 id="modes">Sync modes</h2>
+          <div class="table-wrap" role="region" aria-label="Windows sync modes" tabindex="0">
+            <table>
+              <thead><tr><th>Mode</th><th>What happens to your files</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Two-way sync</strong></td><td>Additions, edits, moves, and deletions travel in both directions. Altus saves a separate conflict copy when a file changes on both sides.</td></tr>
+                <tr><td><strong>Receive only</strong></td><td>Files follow the server. Altus moves local additions and edits to Recovered Files and restores the server versions.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Right-click the tray icon for <strong>Sync now</strong>, <strong>Pause</strong>, and shortcuts to the sync and recovery folders. Enable <strong>Start with Windows</strong> in settings to run Altus at sign-in.</p>
+
+          <h2 id="recovery">Recovery and account changes</h2>
+          <p>If the folder goes offline, reconnect the original drive and choose <strong>Sync now</strong>. Windows sync also pauses on junctions, placeholders, and filenames Windows cannot use. Rename colliding items or move unsupported files out of the library before syncing again.</p>
+          <p>Altus saves the account token in Windows Credential Manager. To change the server or folder, select <strong>Disconnect</strong> and pair a new empty folder. The synced and recovered files stay on your PC.</p>
+          <p><a href="development.html#windows-client-builds-and-tests">Build the Windows client from source</a></p>
+        </article>
+      </div>
+    </main>
+    <footer class="site-foot">
+      <div class="wrap footer-inner">
+        <small>© 2026 Erfan Reed</small>
+        <nav aria-label="Footer navigation">
+          <a href="../docs.html">Documentation</a>
+          <a href="../privacy.html">Privacy policy</a>
+          <a href="https://github.com/fellowgeek/altus/blob/main/LICENSE">MIT license</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
