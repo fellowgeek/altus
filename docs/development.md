@@ -1,6 +1,6 @@
 # Altus developer reference
 
-The browser, Linux, Mac, and mobile clients share the cloud API under `/api/v1`. Run shell commands below from the checkout root. [System architecture](../ARCHITECTURE.md) · [Framework internals](DOCUMENTATION.md)
+The browser, Windows, Linux, Mac, and mobile clients share the cloud API under `/api/v1`. Run shell commands below from the checkout root. [System architecture](../ARCHITECTURE.md) · [Framework internals](DOCUMENTATION.md)
 
 ## Sign in and make a request
 
@@ -90,6 +90,20 @@ packaging/build-deb.sh
 The packaging script builds the desktop release binary and writes a native package to `dist/`. Run `packaging/build-deb.sh --cli` to build and package the headless client without GTK. For a website release, copy the verified AMD64 and ARM64 packages to `www/downloads/` at the checkout root and update the download links in the Linux guides.
 
 Run `python3 tests/fixture.py` from `clients/linux` to exercise the sync engine against a disposable HTTPS server. Run `tests/desktop-smoke.sh` to check launcher activation, autostart settings, and token storage in a private keyring. The Linux guide lists [fixture prerequisites and tested desktops](../clients/linux/README.md#build-and-verify).
+
+## Windows client builds and tests
+
+On Windows, install the [Windows build prerequisites](../clients/windows/README.md#build-and-verify). From the checkout root in PowerShell, run the following commands.
+
+```powershell
+Set-Location clients/windows
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\packaging\build-zip.ps1
+```
+
+The filesystem tests use temporary folders to check case-only renames, unsupported names, replacement races, junctions, and recovery. On a disposable HTTPS library, exercise password and authenticator sign-in, both sync directions, receive-only recovery, and restart with the saved token. Confirm that the tray menu stays available when settings closes. Copy the verified ZIP to `www/downloads/` for a website release.
 
 ## Apple client builds and tests
 

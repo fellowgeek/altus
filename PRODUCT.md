@@ -4,11 +4,11 @@
 
 ## Platform
 
-The responsive web client is the primary interface for a self-hosted personal library. The Linux and Mac clients sync the library to a local folder. On Android, iPhone, and iPad, people can save selected Favorites offline. [Client guides](README.md#connect-your-devices)
+The responsive web client is the primary interface for a self-hosted personal library. The Windows, Linux, and Mac clients sync the library to a local folder. On Android, iPhone, and iPad, people can save selected Favorites offline. [Client guides](README.md#connect-your-devices)
 
 ## Stack
 
-The server uses PHP, ohCRUD, and SQLite. The cloud browser uses semantic HTML, vanilla CSS and JavaScript, and self-hosted Material Symbols. The Linux app uses Rust and GTK4. The Mac app is native Swift. The mobile apps bundle the same web interface. Swift supplies the iOS integrations and Java supplies the Android integrations.
+The server uses PHP, ohCRUD, and SQLite. The cloud browser uses semantic HTML, vanilla CSS and JavaScript, and self-hosted Material Symbols. The Windows and Linux apps share a Rust sync engine and use Win32 and GTK4 for their native interfaces. The Mac app is native Swift. The mobile apps bundle the same web interface. Swift supplies the iOS integrations and Java supplies the Android integrations.
 
 ## Users
 

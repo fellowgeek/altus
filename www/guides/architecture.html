@@ -58,7 +58,7 @@
 
           <pre><code class="language-mermaid">flowchart LR
     Web[Web browser] --&gt; HTTPS[Nginx]
-    Desktop[Linux or Mac sync folder] --&gt; HTTPS
+    Desktop[Windows, Linux, or Mac sync folder] --&gt; HTTPS
     Mobile[Android, iPhone or iPad] --&gt; HTTPS
     HTTPS --&gt; PHP[PHP-FPM and ohCRUD]
     PHP --&gt; DB[(SQLite index and change journal)]
@@ -140,7 +140,7 @@
           <h2 id="desktop-sync"><span id="mac-sync">Desktop sync</span></h2>
 
           <p>
-            The Linux and Mac clients each keep a full local copy and track revisions in the server’s SQLite change journal. The
+            The Windows, Linux, and Mac clients each keep a full local copy and track revisions in the server’s SQLite change journal. The
             first authenticated inventory request initializes the journal and records the current inventory.
             SQLite triggers then record changes to indexed paths, file contents, and active status. A web or
             mobile upload enters the journal as part of its database write. A direct server-side copy enters
@@ -155,11 +155,11 @@
           </p>
 
           <p>
-            Both clients read up to 512 changes per page, check for remote updates every 30 seconds, and respond to
+            Desktop clients read up to 512 changes per page, check for remote updates every 30 seconds, and respond to
             local filesystem events. Conditional writes carry the server’s library identity and last
             observed revision. When the server rejects a stale revision, the client fetches changes before
             retrying. The browser can request just the current revision to refresh an open view.
-            <a href="https://github.com/fellowgeek/altus/blob/main/clients/linux/src/engine.rs">Linux sync engine</a> ·
+            <a href="https://github.com/fellowgeek/altus/blob/main/clients/linux/src/engine.rs">Windows and Linux sync engine</a> ·
             <a href="https://github.com/fellowgeek/altus/blob/main/clients/macos/Altus/SyncEngine.swift"
               >Mac sync engine</a
             >
@@ -172,9 +172,9 @@
           <p>
             Interactive pairing requests the account’s API token after successful sign-in, including any
             required two-factor challenge. The Linux desktop app stores that token in a Secret Service
-            keyring, the Linux CLI uses an owner-only file in its state directory, and macOS uses the
-            login keychain. Each client uses its saved token to renew its session. Transfers use the resulting session cookie and CSRF token. Rotating the account token
+            keyring, the Linux CLI uses an owner-only file in its state directory, Windows uses Windows Credential Manager, and macOS uses the login keychain. Each client uses its saved token to renew its session. Transfers use the resulting session cookie and CSRF token. Rotating the account token
             affects clients relying on it for renewal. <a href="linux.html#headless-linux">Linux CLI setup</a> ·
+            <a href="windows.html">Windows connection and sync modes</a> ·
             <a href="mac.html">Mac connection and sync modes</a> ·
             <a href="https://github.com/fellowgeek/altus/blob/main/clients/macos/Altus/Cloud.swift"
               >Mac network client</a

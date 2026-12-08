@@ -1,0 +1,57 @@
+#include <windows.h>
+
+1 RT_MANIFEST "altus.manifest"
+1 ICON "altus.ico"
+
+101 DIALOGEX 0, 0, 320, 236
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "Altus Sync"
+FONT 9, "Segoe UI"
+BEGIN
+    ICON            1, -1, 17, 10, 21, 21
+    LTEXT           "Connect your library", 1000, 48, 8, 253, 25, SS_CENTERIMAGE
+    LTEXT           "Server &address", 1010, 17, 50, 286, 10
+    EDITTEXT        1011, 17, 62, 286, 17, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Username", 1020, 17, 87, 136, 10
+    EDITTEXT        1021, 17, 99, 136, 17, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "&Password", 1030, 166, 87, 137, 10
+    EDITTEXT        1031, 166, 99, 137, 17, ES_AUTOHSCROLL | ES_PASSWORD | WS_TABSTOP
+    LTEXT           "Sync &folder", 1040, 17, 124, 286, 10
+    EDITTEXT        1041, 17, 136, 211, 17, ES_AUTOHSCROLL | WS_TABSTOP
+    PUSHBUTTON      "&Browse...", 1042, 234, 136, 69, 17, WS_TABSTOP
+    LTEXT           "Sync &mode", 1050, 17, 162, 286, 10
+    COMBOBOX        1051, 17, 174, 134, 72, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX    "Start with &Windows", 1052, 170, 175, 133, 14, WS_TABSTOP
+    LTEXT           "", 1053, 17, 195, 286, 21, SS_NOPREFIX
+    LTEXT           "Authenticator &code", 1060, 17, 50, 286, 10
+    EDITTEXT        1061, 17, 62, 92, 17, ES_AUTOHSCROLL | ES_NUMBER | WS_TABSTOP
+    CONTROL         "", 1071, "Static", SS_ETCHEDHORZ, 17, 220, 286, 1
+    LTEXT           "", 1070, 17, 189, 286, 24, SS_NOPREFIX
+    PUSHBUTTON      "&Disconnect...", 1080, 17, 252, 83, 16, WS_TABSTOP
+    PUSHBUTTON      "&Back", 1081, 149, 252, 73, 16, WS_TABSTOP
+    DEFPUSHBUTTON   "&Connect", 1082, 230, 252, 73, 16, WS_TABSTOP
+END
+
+1 VERSIONINFO
+ FILEVERSION 0,1,0,0
+ PRODUCTVERSION 0,1,0,0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "Altus Sync"
+            VALUE "FileVersion", "0.1.0"
+            VALUE "InternalName", "altus-sync"
+            VALUE "OriginalFilename", "altus-sync.exe"
+            VALUE "ProductName", "Altus Sync"
+            VALUE "ProductVersion", "0.1.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

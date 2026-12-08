@@ -333,6 +333,27 @@ pub struct Entry {
     dir: File,
 }
 impl Entry {
+    pub fn create_directory(&self) -> Result<()> {
+        Ok(fs::create_dir(&self.path)?)
+    }
+
+    pub fn remove_empty_directory(&self, _expected: &Stamp) -> Result<bool> {
+        if fs::read_dir(&self.path)?.next().is_some() {
+            return Ok(false);
+        }
+        fs::remove_dir(&self.path)?;
+        Ok(true)
+    }
+
+    pub fn rename_to(&self, target: &Self, _expected: &Stamp) -> Result<()> {
+        Ok(rename_new(&self.path, &target.path)?)
+    }
+
+    pub fn persist(&self, temp: NamedTempFile) -> Result<()> {
+        temp.persist_noclobber(&self.path)?;
+        Ok(())
+    }
+
     pub fn stamp(&self) -> Result<Option<Stamp>> {
         match fs::symlink_metadata(&self.path) {
             Ok(m) => {
@@ -407,13 +428,13 @@ fn rename_with(from: &Path, to: &Path, flags: u32) -> io::Result<()> {
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     rename_with(from, to, libc::RENAME_NOREPLACE)
 }
-pub fn exchange(from: &Path, to: &Path) -> io::Result<()> {
+fn exchange(from: &Path, to: &Path) -> io::Result<()> {
     rename_with(from, to, libc::RENAME_EXCHANGE)
 }
 impl Entry {
     // A cloud content update keeps the existing local read/write/execute bits.
     // New files inherit the private staging mode and the desktop user's ownership.
-    pub fn preserve_permissions(&self, prepared: &File) -> Result<()> {
+    fn preserve_permissions(&self, prepared: &File) -> Result<()> {
         let mode = regular(&self.path)?.metadata()?.permissions().mode() & 0o777;
         prepared.set_permissions(fs::Permissions::from_mode(mode))?;
         Ok(())
@@ -424,7 +445,20 @@ impl Entry {
         Ok(())
     }
 }
-pub fn save_displaced(
+pub fn replace(
+    temp: NamedTempFile,
+    expected: &Stamp,
+    entry: &Entry,
+    recovery: &Path,
+    conflict: bool,
+) -> Result<()> {
+    // Exchange atomically so a racing editor's version can still be recovered.
+    entry.preserve_permissions(temp.as_file())?;
+    exchange(temp.path(), &entry.path)?;
+    save_displaced(temp, expected, entry, recovery, conflict)
+}
+
+fn save_displaced(
     temp: NamedTempFile,
     expected: &Stamp,
     original: &Entry,

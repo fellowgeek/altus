@@ -5,7 +5,7 @@ An Altus server holds one shared file library. The filesystem holds the bytes in
 ```mermaid
 flowchart LR
     Web[Web browser] --> HTTPS[Nginx]
-    Desktop[Linux or Mac sync folder] --> HTTPS
+    Desktop[Windows, Linux, or Mac sync folder] --> HTTPS
     Mobile[Android, iPhone or iPad] --> HTTPS
     HTTPS --> PHP[PHP-FPM and ohCRUD]
     PHP --> DB[(SQLite index and change journal)]
@@ -33,13 +33,15 @@ A host-side copy changes the filesystem before SQLite knows about it. **Quick Sy
 
 ## Desktop sync
 
-The Linux and Mac clients each keep a full local copy and track revisions in the server’s SQLite change journal. The first authenticated inventory request initializes the journal and records the current inventory. SQLite triggers then record changes to indexed paths, file contents, and active status. A web or mobile upload enters the journal as part of its database write. A direct server-side copy enters through Quick Sync. [Change journal](public/app/models/DesktopChanges.php) · [Inventory endpoint](public/app/controllers/cDesktop.php)
+The Windows, Linux, and Mac clients each keep a full local copy and track revisions in the server’s SQLite change journal. The first authenticated inventory request initializes the journal and records the current inventory. SQLite triggers then record changes to indexed paths, file contents, and active status. A web or mobile upload enters the journal as part of its database write. A direct server-side copy enters through Quick Sync. [Change journal](public/app/models/DesktopChanges.php) · [Inventory endpoint](public/app/controllers/cDesktop.php)
 
-Both clients read up to 512 changes per page, check for remote updates every 30 seconds, and respond to local filesystem events. Conditional writes carry the server’s library identity and last observed revision. When the server rejects a stale revision, the client fetches changes before retrying. The browser can request just the current revision to refresh an open view. [Linux sync engine](clients/linux/src/engine.rs) · [Mac sync engine](clients/macos/Altus/SyncEngine.swift) · [Web client](public/themes/altus/assets/js/altus.js)
+Desktop clients read up to 512 changes per page, check for remote updates every 30 seconds, and respond to local filesystem events. Conditional writes carry the server’s library identity and last observed revision. When the server rejects a stale revision, the client fetches changes before retrying. The browser can request just the current revision to refresh an open view. [Windows and Linux sync engine](clients/linux/src/engine.rs) · [Mac sync engine](clients/macos/Altus/SyncEngine.swift) · [Web client](public/themes/altus/assets/js/altus.js)
 
-Interactive pairing requests the account’s API token after successful sign-in, including any required two-factor challenge. The Linux desktop client stores that token in a freedesktop Secret Service keyring, the Linux CLI in an owner-only file under its state directory, and macOS in the login keychain. Each client uses its saved token to renew its session. Transfers use the resulting session cookie and CSRF token. Rotating the account token affects clients relying on it for renewal. [Linux CLI setup](clients/linux/README.md#headless-linux) · [Mac connection and sync modes](clients/macos/README.md)
+Interactive pairing requests the account’s API token after successful sign-in, including any required two-factor challenge. The Linux desktop client stores that token in a freedesktop Secret Service keyring, the Linux CLI in an owner-only file under its state directory, Windows in Windows Credential Manager, and macOS in the login keychain. Each client uses its saved token to renew its session. Transfers use the resulting session cookie and CSRF token. Rotating the account token affects clients relying on it for renewal. [Linux CLI setup](clients/linux/README.md#headless-linux) · [Mac connection and sync modes](clients/macos/README.md)
 
 On Linux, filesystem events trigger a scan. Before sending a deletion, the client checks the pairing marker, directory and mount identities, and requires a complete, readable scan. If a drive disappears, sync pauses until the original folder is available again. [Linux filesystem checks](clients/linux/src/disk.rs) · [Folder recovery](clients/linux/README.md#recovery-and-drive-changes)
+
+On Windows, the same Rust engine checks the folder’s volume and file ID, pairing marker, and directory entries before applying changes. It holds directory handles during disk operations and pauses on reparse points and Windows filename collisions. [Windows filesystem checks](clients/linux/src/disk/windows.rs) · [Windows folder setup](clients/windows/README.md)
 
 ## iPhone and iPad
 

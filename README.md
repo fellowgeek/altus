@@ -2,7 +2,7 @@
 
 ![Altus landing page with a blue sky, cloud backdrop, and an Open cloud button](docs/screenshots/landing-page.png)
 
-Altus is a personal file library you host on your own computer or server. Upload a photo in the browser, open it from a synced folder on Linux or Mac, or keep a favorite album on your phone for a trip. On the server, your files keep their original names and folder structure.
+Altus is a personal file library you host on your own computer or server. Upload a photo in the browser, open it from a synced folder on Windows, Linux, or Mac, or keep a favorite album on your phone for a trip. On the server, your files keep their original names and folder structure.
 
 **One server holds one library.** Accounts have separate passwords and two-factor settings. Everyone with cloud access sees the same files, and an edit or deletion affects every connected client.
 
@@ -26,6 +26,7 @@ Already have files on the server? Copy them into `storage/` and choose **Quick S
 | Client | What you can do | How to run it |
 | --- | --- | --- |
 | Web | Browse, search, upload, and preview files in a desktop or mobile browser. | Open your server’s HTTPS address and choose **Open cloud**. |
+| Windows | Keep a File Explorer folder in sync in two-way or receive-only mode. | [Download the tray app and connect a folder](clients/windows/README.md) |
 | Mac | Keep a Finder folder in sync in two-way or receive-only mode. | [Build the menu bar app and connect a folder](clients/macos/README.md) |
 | Linux | Sync a local folder in two-way or receive-only mode from a desktop, headless server, or container. | [Desktop setup](clients/linux/README.md) · [Command-line setup](clients/linux/README.md#headless-linux) |
 | iPhone and iPad | Save Favorites offline, scan documents, and send files to Altus from the Share Sheet. | [Run the iOS app and connect your device](clients/ios/README.md) |

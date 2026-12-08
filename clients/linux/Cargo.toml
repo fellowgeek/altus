@@ -32,7 +32,6 @@ log = { version = "0.4", features = ["std"] }
 notify = "8"
 reqwest = { version = "0.12", default-features = false, features = ["native-tls", "cookies", "json", "multipart", "stream"] }
 rpassword = "7.5"
-rusqlite = "0.37"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
@@ -40,6 +39,13 @@ thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "time", "sync", "io-util", "signal"] }
 tokio-util = { version = "0.7", features = ["io"] }
 uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(not(windows))'.dependencies]
+rusqlite = "0.37"
+
+[target.'cfg(windows)'.dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
+windows-sys = { version = "0.61", features = ["Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_IO"] }
 
 [profile.dev]
 debug = 0

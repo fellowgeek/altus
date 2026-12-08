@@ -46,11 +46,12 @@
           <a href="#cloud-endpoints">Cloud endpoints</a>
           <a href="#server-tests">Server tests</a>
           <a href="#linux-client-builds-and-tests">Linux client builds and tests</a>
+          <a href="#windows-client-builds-and-tests">Windows client builds and tests</a>
           <a href="#apple-client-builds-and-tests">Apple client builds and tests</a>
         </nav>
         <article class="prose" id="article">
           <p>
-            The browser, Linux, Mac, and mobile clients share the cloud API under <code>/api/v1</code>. Run shell
+            The browser, Windows, Linux, Mac, and mobile clients share the cloud API under <code>/api/v1</code>. Run shell
             commands below from the checkout root. <a href="architecture.html">System architecture</a> ·
             <a href="framework.html">Framework internals</a>
           </p>
@@ -316,6 +317,15 @@ packaging/build-deb.sh</code></pre>
             to package the headless client without GTK, or use a prebuilt package from the
             <a href="linux.html#headless-linux">headless Linux guide</a>.
           </p>
+
+          <h2 id="windows-client-builds-and-tests">Windows client builds and tests</h2>
+          <p>Install stable Rust for the MSVC x64 target and Visual Studio Build Tools with Desktop development with C++ and a Windows SDK. Run these commands in PowerShell from the checkout root.</p>
+          <pre><code class="language-powershell">Set-Location clients/windows
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\packaging\build-zip.ps1</code></pre>
+          <p>The test suite uses temporary directories for filesystem checks. The package script writes the portable ZIP to <code>dist/</code>. <a href="windows.html">Windows setup guide</a></p>
 
           <h2 id="apple-client-builds-and-tests">Apple client builds and tests</h2>
 

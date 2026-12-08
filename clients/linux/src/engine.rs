@@ -140,6 +140,10 @@ impl Engine {
                 "Incomplete cloud folder hierarchy at {path}."
             );
         }
+        #[cfg(windows)]
+        if self.reconcile_case(&paths, &bases, &disk, settings.mode, ticket)? {
+            return Ok(true);
+        }
         if self.tombstones(&remote, &bases, &disk, settings.mode)? {
             return Ok(true);
         }
@@ -181,7 +185,7 @@ impl Engine {
                     if to.stamp()?.is_some() {
                         self.preserve(&to, settings.mode)?;
                     }
-                    disk::rename_new(&from.path, &to.path)?;
+                    from.rename_to(&to, old)?;
                     return Ok(true);
                 }
             }
@@ -201,7 +205,7 @@ impl Engine {
                     if entry.stamp()?.is_some() {
                         self.preserve(&entry, settings.mode)?;
                     }
-                    fs::create_dir(&entry.path)?;
+                    entry.create_directory()?;
                     self.state.remember(
                         item,
                         entry.stamp()?.context("Folder creation interrupted.")?,
@@ -240,6 +244,45 @@ impl Engine {
         self.push(&paths, &bases, &disk, ticket).await
     }
 
+    #[cfg(windows)]
+    fn reconcile_case(
+        &self,
+        paths: &BTreeMap<&str, &Item>,
+        bases: &Bases,
+        scan: &Scan,
+        mode: Mode,
+        ticket: u64,
+    ) -> Result<bool> {
+        disk::CasePaths::new(paths.keys().copied())?;
+        let local = disk::CasePaths::new(scan.keys().map(String::as_str))?;
+        for (&path, &item) in paths {
+            if scan.contains_key(path) {
+                continue;
+            }
+            let Some(alias) = local.find(path) else {
+                continue;
+            };
+            // Parent paths sort ahead of descendants. Let a subsequent scan
+            // handle children after a parent rename, including local moves.
+            if parent(alias) != parent(path) {
+                continue;
+            }
+            let stamp = &scan[alias];
+            if mode == Mode::TwoWay
+                && bases
+                    .get(&item.key())
+                    .is_some_and(|base| base.item == *item && base.stamp.same_id(stamp))
+            {
+                continue;
+            }
+            self.writable(ticket)?;
+            let source = self.pair.root.entry(alias)?;
+            source.rename_to(&self.pair.root.entry(path)?, stamp)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     fn tombstones(
         &self,
         remote: &Inventory,
@@ -260,12 +303,12 @@ impl Engine {
                         &actual == local || actual.dir && actual.same_id(local),
                         "Folder changed while applying cloud deletion."
                     );
-                    if actual.dir && fs::read_dir(&entry.path)?.next().is_none() {
-                        fs::remove_dir(&entry.path)?;
-                    } else if actual == base.stamp && !actual.dir {
-                        disk::preserve(&entry, &self.recovery, false)?;
-                    } else {
-                        self.preserve(&entry, mode)?;
+                    if !actual.dir || !entry.remove_empty_directory(&actual)? {
+                        if actual == base.stamp && !actual.dir {
+                            disk::preserve(&entry, &self.recovery, false)?;
+                        } else {
+                            self.preserve(&entry, mode)?;
+                        }
                     }
                 }
             }
@@ -383,19 +426,17 @@ impl Engine {
             }
             if base.is_some_and(|b| b.item.path == item.path && b.stamp == current) && !current.dir
             {
-                // Exchange atomically; if an editor replaced the destination between
-                // inspection and installation, the displaced inode is still available.
-                entry.preserve_permissions(temp.as_file())?;
-                disk::exchange(temp.path(), &entry.path)?;
-                disk::save_displaced(temp, &current, &entry, &self.recovery, mode == Mode::TwoWay)?;
+                disk::replace(temp, &current, &entry, &self.recovery, mode == Mode::TwoWay)?;
             } else {
                 self.preserve(&entry, mode)?;
-                temp.persist_noclobber(&entry.path)?;
+                entry.persist(temp)?;
             }
         } else {
-            temp.persist_noclobber(&entry.path)?;
+            entry.persist(temp)?;
         }
         entry.sync_parent()?;
+        #[cfg(windows)]
+        let downloaded = entry.installed_stamp(downloaded)?;
         self.state.remember(item, downloaded)
     }
 

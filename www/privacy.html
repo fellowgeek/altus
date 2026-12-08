@@ -61,11 +61,11 @@
             retention, and deletion.
           </p>
           <p>
-            The Linux and Mac clients keep a local copy of the shared library. The Linux desktop app
-            stores the account token in your desktop keyring, the Linux CLI stores it in an owner-only
-            file in its local state directory, and macOS uses your login keychain. Disconnecting a
-            Linux folder removes its saved token and leaves the synced and recovered files on disk.
-            The iPhone and iPad app can store
+            The Windows, Linux, and Mac clients keep a local copy of the shared library. Windows uses
+            Windows Credential Manager for the account token. The Linux desktop app uses your desktop
+            keyring, the Linux CLI uses an owner-only file, and macOS uses your login keychain.
+            Disconnecting a Windows or Linux folder removes its saved token and keeps the synced and
+            recovered files on disk. The iPhone and iPad app can store
             selected Favorites offline. Those copies live on the devices you connect. If someone else hosts
             your server, ask the operator how they handle logs, backups, and access.
           </p>
